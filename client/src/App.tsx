@@ -28,6 +28,7 @@ type Item =
   | { k: "saya"; teks: string; lampiran?: LampiranItem[] }
   | { k: "ai"; teks: string; durasiDetik?: number }
   | { k: "info"; teks: string }
+  | { k: "error"; teks: string }
   | {
       k: "alat";
       id: string;
@@ -319,14 +320,14 @@ function PesanUser({
     <div className="group mb-4 flex flex-col items-end gap-1">
       <div className="max-w-[85%] space-y-2 rounded-2xl bg-neutral-700 px-4 py-2">
         {lampiran && lampiran.length > 0 && (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex max-w-full flex-row flex-nowrap gap-2 overflow-x-auto pb-1">
             {lampiran.map((item, j) => (
-              <span key={j}>
+              <span key={j} className="max-w-full shrink-0">
                 {item.url && item.tipe?.startsWith("image/") ? (
                   <img
                     src={item.url}
                     alt={item.nama}
-                    className="h-8 w-8 rounded object-cover cursor-zoom-in hover:opacity-80 transition-opacity"
+                    className="h-auto max-h-64 max-w-[min(70vw,24rem)] rounded-lg object-contain cursor-zoom-in hover:opacity-90 transition-opacity sm:max-w-[min(60vw,24rem)]"
                     onClick={() => item.url && setViewerGambar({ url: item.url, nama: item.nama })}
                     title="Klik untuk memperbesar"
                   />
@@ -474,7 +475,9 @@ export default function App() {
     new Set(),
   );
   const [pilihSesi, setPilihSesi] = useState<number | null>(null);
+  const [editJudulSesi, setEditJudulSesi] = useState<{ index: number; judul: string } | null>(null);
   const [projectPath, setProjectPath] = useState("");
+  const [judulSesiAktif, setJudulSesiAktif] = useState("");
   const [, setAplikasiSendiri] = useState(false);
   const [terhubung, setTerhubung] = useState(false);
   const [izinkanSemua, setIzinkanSemua] = useState(
@@ -581,6 +584,8 @@ export default function App() {
               : dipulihkan,
           );
           setStatus("");
+          // Set judul sesi aktif dari server (termasuk string kosong)
+          if (m.judulSesi !== undefined) setJudulSesiAktif(m.judulSesi);
         }
         if (m.type === "text") {
           setStatus("");
@@ -646,11 +651,15 @@ export default function App() {
           mulaiResponsRef.current = 0;
         }
         if (m.type === "error") {
-          info("[error] " + m.message);
+          setItems((p) => [...p, { k: "error", teks: String(m.message ?? "Terjadi kesalahan.") }]);
           setSibuk(false);
           setStatus("");
           setIzin(null);
           mulaiResponsRef.current = 0;
+        }
+        if (m.type === "session_title") {
+          // Update judul sesi aktif
+          if (m.judul) setJudulSesiAktif(m.judul);
         }
         if (m.type === "command_result") {
           const d = m.data;
@@ -989,25 +998,36 @@ export default function App() {
   }
 
   function tekan(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (
-      pilihSesi !== null &&
-      navigasi(
-        e,
-        daftarSesi.length,
-        pilihSesi,
-        setPilihSesi,
-        (i) => {
-          kirimWs({
-            type: "command",
-            command: "session_resume",
-            arg: daftarSesi[i].id,
-          });
-          setPilihSesi(null);
-        },
-        () => setPilihSesi(null),
-      )
-    )
+    if (editJudulSesi !== null) {
+      // Edit mode ditangani oleh onKeyDown di input, biarkan default
       return;
+    }
+    if (pilihSesi !== null) {
+      // Tombol E untuk edit judul
+      if (e.key === "e" || e.key === "E") {
+        e.preventDefault();
+        setEditJudulSesi({ index: pilihSesi, judul: daftarSesi[pilihSesi].judul });
+        return;
+      }
+      if (
+        navigasi(
+          e,
+          daftarSesi.length,
+          pilihSesi,
+          setPilihSesi,
+          (i) => {
+            kirimWs({
+              type: "command",
+              command: "session_resume",
+              arg: { id: daftarSesi[i].id },
+            });
+            setPilihSesi(null);
+          },
+          () => setPilihSesi(null),
+        )
+      )
+        return;
+    }
 
     if (
       pilihModel !== null &&
@@ -1059,113 +1079,139 @@ export default function App() {
         fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
       }}
     >
-      <header className="app-header flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-800 px-3 py-2 sm:px-4 sm:py-2.5">
-        <div className="app-brand-row flex min-w-0 flex-1 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const aktif = !izinkanSemua;
-              setIzinkanSemua(aktif);
-              izinkanSemuaRef.current = aktif;
-              localStorage.setItem("vibe-allow-all", String(aktif));
-              info(
-                aktif
-                  ? "Mode Izinkan Semua aktif. Semua permintaan izin alat akan disetujui otomatis."
-                  : "Mode Izinkan Semua nonaktif. Permintaan izin alat akan ditanyakan lagi.",
-              );
-            }}
-            aria-pressed={izinkanSemua}
-            title={izinkanSemua ? "Izinkan Semua aktif — klik untuk menonaktifkan" : "Klik untuk mengizinkan semua tindakan alat tanpa konfirmasi"}
-            className={
-              "app-permission-toggle relative isolate flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 sm:text-base " +
-              (izinkanSemua
-                ? "text-orange-200 hover:bg-orange-500/10"
-                : "text-neutral-100 hover:bg-neutral-800")
-            }
-          >
-            <BorderIzin aktif={izinkanSemua} />
-            <RobotPixel ukuran={26} sibuk={sibuk} />
-            Claude Code
-          </button>
-          <span
-            className="app-project-path min-w-0 flex-1 truncate font-mono text-xs text-neutral-500"
-            title={projectPath}
-          >
-            {projectPath}
-          </span>
-        </div>
-        <div className="app-header-actions flex w-full shrink-0 items-center gap-2 sm:w-auto sm:flex-none">
-          <div className="app-nav flex shrink-0 items-center gap-1 rounded-lg border border-neutral-700 bg-neutral-800 p-1">
-          <button
-            type="button"
-            onClick={() => setTampilanRouter(false)}
-            aria-pressed={!tampilanRouter}
-            className={"rounded-md px-3 py-1 text-xs transition-colors " + (!tampilanRouter ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white")}
-          >
-            Vibe-App
-          </button>
-          <button
-            type="button"
-            onClick={() => setTampilanRouter(true)}
-            aria-pressed={tampilanRouter}
-            className={"rounded-md px-3 py-1 text-xs transition-colors " + (tampilanRouter ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white")}
-          >
-            9Router
-          </button>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="relative">
-            <select
-              value={model}
-              onMouseDown={segarkanDaftarModel}
-              onChange={(e) => gantiModel(e.target.value)}
-              className="appearance-none rounded-lg bg-neutral-800 pl-3 pr-8 py-1.5 font-mono text-xs text-neutral-300 outline-none hover:bg-neutral-700 border border-neutral-700 hover:border-neutral-600 cursor-pointer transition-colors"
+      <header className="app-header border-b border-neutral-800 px-3 py-2 sm:px-4 sm:py-2.5">
+        {/* Layar lebar: brand, direktori, sesi, kontrol dalam satu baris. Layar sempit: info pindah ke baris kedua. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex min-w-0 max-w-full flex-1 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const aktif = !izinkanSemua;
+                setIzinkanSemua(aktif);
+                izinkanSemuaRef.current = aktif;
+                localStorage.setItem("vibe-allow-all", String(aktif));
+                info(
+                  aktif
+                    ? "Mode Izinkan Semua aktif. Semua permintaan izin alat akan disetujui otomatis."
+                    : "Mode Izinkan Semua nonaktif. Permintaan izin alat akan ditanyakan lagi.",
+                );
+              }}
+              aria-pressed={izinkanSemua}
+              title={izinkanSemua ? "Izinkan Semua aktif — klik untuk menonaktifkan" : "Klik untuk mengizinkan semua tindakan alat tanpa konfirmasi"}
+              className={
+                "app-permission-toggle relative isolate flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 sm:text-base " +
+                (izinkanSemua
+                  ? "text-orange-200 hover:bg-orange-500/10"
+                  : "text-neutral-100 hover:bg-neutral-800")
+              }
             >
-              {(daftarModel.includes(model)
-                ? daftarModel
-                : [model, ...daftarModel]
-              ).map((n) => (
-                <option key={n} value={n}>
-                  Model: {n}
-                </option>
-              ))}
-            </select>
-            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400">
-              ▼
-            </span>
+              <BorderIzin aktif={izinkanSemua} />
+              <RobotPixel ukuran={26} sibuk={sibuk} />
+              Claude Code
+            </button>
+            <div
+              className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-xs md:flex"
+              title={`${projectPath} — ${judulSesiAktif || "Belum ada sesi aktif"}`}
+            >
+              <span className="min-w-0 truncate rounded-md bg-neutral-700/40 px-2 py-1 text-neutral-400">
+                {projectPath}
+              </span>
+              <span className="shrink-0 text-neutral-600">—</span>
+              <span className="min-w-0 truncate rounded-md bg-neutral-700/40 px-2 py-1 text-neutral-400">
+                {judulSesiAktif || "Belum ada sesi aktif"}
+              </span>
+            </div>
           </div>
-          <button
-            onClick={segarkanDaftarModel}
-            title="Muat ulang daftar model dari 9Router"
-            className="rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
-          >
-            <IkonUlang />
-          </button>
-        </div>
-        <div className="relative" title="Tingkat usaha berpikir model">
-          <select
-            value={effort}
-            onChange={(e) => gantiEffort(e.target.value)}
-            className="appearance-none rounded-lg bg-neutral-800 pl-3 pr-8 py-1.5 font-mono text-xs text-neutral-300 outline-none hover:bg-neutral-700 border border-neutral-700 hover:border-neutral-600 cursor-pointer transition-colors"
-          >
-            {DAFTAR_EFFORT.map((n) => (
-              <option key={n} value={n}>
-                Effort: {n}
-              </option>
-            ))}
-          </select>
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400">
-            ▼
-          </span>
+
+          {/* Kontrol tetap di kanan, wrap hanya jika benar-benar tidak muat. */}
+          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {/* Nav: Vibe-App / 9Router */}
+            <div className="app-nav flex shrink-0 items-center gap-1 rounded-lg border border-neutral-700 bg-neutral-800 p-1">
+              <button
+                type="button"
+                onClick={() => setTampilanRouter(false)}
+                aria-pressed={!tampilanRouter}
+                className={"rounded-md px-2 py-1 text-xs transition-colors " + (!tampilanRouter ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white")}
+              >
+                Vibe-App
+              </button>
+              <button
+                type="button"
+                onClick={() => setTampilanRouter(true)}
+                aria-pressed={tampilanRouter}
+                className={"rounded-md px-2 py-1 text-xs transition-colors " + (tampilanRouter ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white")}
+              >
+                9Router
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="relative">
+                <select
+                  value={model}
+                  onMouseDown={segarkanDaftarModel}
+                  onChange={(e) => gantiModel(e.target.value)}
+                  className="appearance-none rounded-lg bg-neutral-800 pl-2 pr-6 py-1.5 font-mono text-xs text-neutral-300 outline-none hover:bg-neutral-700 border border-neutral-700 hover:border-neutral-600 cursor-pointer transition-colors"
+                >
+                  {(daftarModel.includes(model)
+                    ? daftarModel
+                    : [model, ...daftarModel]
+                  ).map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
+                  ▼
+                </span>
+              </div>
+              <button
+                onClick={segarkanDaftarModel}
+                title="Muat ulang daftar model dari 9Router"
+                className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+              >
+                <IkonUlang />
+              </button>
+            </div>
+            <div className="relative" title="Tingkat usaha berpikir model">
+              <select
+                value={effort}
+                onChange={(e) => gantiEffort(e.target.value)}
+                className="appearance-none rounded-lg bg-neutral-800 pl-2 pr-6 py-1.5 font-mono text-xs text-neutral-300 outline-none hover:bg-neutral-700 border border-neutral-700 hover:border-neutral-600 cursor-pointer transition-colors"
+              >
+                {DAFTAR_EFFORT.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
+                ▼
+              </span>
+            </div>
+
+            <span
+              className={
+                "h-2 w-2 shrink-0 rounded-full " +
+                (terhubung ? "bg-green-500" : "bg-red-500")
+              }
+              title={terhubung ? "Terhubung" : "Terputus"}
+            />
+          </div>
         </div>
 
-        <span
-          className={
-            "h-2 w-2 rounded-full " +
-            (terhubung ? "bg-green-500" : "bg-red-500")
-          }
-          title={terhubung ? "Terhubung" : "Terputus"}
-        />
+        {/* Layar sempit: direktori dan sesi di bawah tombol Claude Code. */}
+        <div
+          className="mt-2 flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-xs md:hidden"
+          title={`${projectPath} — ${judulSesiAktif || "Belum ada sesi aktif"}`}
+        >
+          <span className="min-w-0 truncate rounded-md bg-neutral-700/40 px-2 py-1 text-neutral-400">
+            {projectPath}
+          </span>
+          <span className="shrink-0 text-neutral-600">—</span>
+          <span className="min-w-0 truncate rounded-md bg-neutral-700/40 px-2 py-1 text-neutral-400">
+            {judulSesiAktif || "Belum ada sesi aktif"}
+          </span>
         </div>
       </header>
 
@@ -1356,36 +1402,117 @@ export default function App() {
           </div>
         )}
 
-        {pilihSesi !== null && (
+        {pilihSesi !== null && editJudulSesi === null && (
           <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
             <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
-              Pilih sesi · ↑↓ untuk memilih · Enter untuk melanjutkan · Esc
+              Pilih sesi · ↑↓ untuk memilih · Enter untuk melanjutkan · E untuk edit judul · Esc
               untuk batal
             </div>
             {daftarSesi.map((s, i) => (
-              <button
+              <div
                 key={s.id}
                 onMouseEnter={() => setPilihSesi(i)}
-                onClick={() => {
-                  kirimWs({
-                    type: "command",
-                    command: "session_resume",
-                    arg: s.id,
-                  });
-                  setPilihSesi(null);
-                  inputRef.current?.focus();
-                }}
                 className={
-                  "flex w-full items-center justify-between gap-3 px-4 py-2 text-left " +
+                  "flex w-full items-center justify-between gap-3 px-4 py-2 " +
                   (i === pilihSesi ? "bg-neutral-700" : "")
                 }
               >
-                <span className="truncate">{s.judul}</span>
-                <span className="shrink-0 text-xs text-neutral-500">
-                  {waktuSingkat(s.waktu)}
-                </span>
-              </button>
+                <button
+                  onClick={() => {
+                    kirimWs({
+                      type: "command",
+                      command: "session_resume",
+                      arg: { id: s.id },
+                    });
+                    setPilihSesi(null);
+                    inputRef.current?.focus();
+                  }}
+                  className="flex-1 truncate text-left"
+                >
+                  {s.judul}
+                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs text-neutral-500">
+                    {waktuSingkat(s.waktu)}
+                  </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditJudulSesi({ index: i, judul: s.judul });
+                    }}
+                    className="rounded p-1 text-neutral-400 hover:bg-neutral-600 hover:text-neutral-200 transition-colors"
+                    title="Edit judul"
+                  >
+                    <IkonEdit />
+                  </button>
+                </div>
+              </div>
             ))}
+          </div>
+        )}
+        {editJudulSesi !== null && (
+          <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+            <div className="border-b border-neutral-700 px-4 py-2 text-xs text-neutral-400">
+              Edit judul sesi · Enter simpan · Esc batal
+            </div>
+            <div className="p-4 space-y-3">
+              <input
+                autoFocus
+                defaultValue={editJudulSesi.judul}
+                onChange={(e) => setEditJudulSesi({ ...editJudulSesi, judul: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const { index, judul } = editJudulSesi;
+                    const sesi = daftarSesi[index];
+                    if (sesi) {
+                      kirimWs({
+                        type: "command",
+                        command: "session_resume",
+                        arg: { id: sesi.id, judul: judul.trim() },
+                      });
+                    }
+                    setEditJudulSesi(null);
+                    setPilihSesi(null);
+                    inputRef.current?.focus();
+                  } else if (e.key === "Escape") {
+                    setEditJudulSesi(null);
+                  }
+                }}
+                className="w-full rounded-lg bg-neutral-700 px-3 py-2 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-orange-500"
+                placeholder="Judul sesi"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => {
+                    setEditJudulSesi(null);
+                    inputRef.current?.focus();
+                  }}
+                  className="rounded-lg bg-neutral-600 px-3 py-1.5 text-xs hover:bg-neutral-500"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={() => {
+                    const { index, judul } = editJudulSesi;
+                    const sesi = daftarSesi[index];
+                    if (sesi) {
+                      kirimWs({
+                        type: "command",
+                        command: "session_resume",
+                        arg: { id: sesi.id, judul: judul.trim() },
+                      });
+                    }
+                    setEditJudulSesi(null);
+                    setPilihSesi(null);
+                    inputRef.current?.focus();
+                  }}
+                  className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs hover:bg-orange-500"
+                >
+                  Simpan & Lanjutkan
+                </button>
+              </div>
+            </div>
           </div>
         )}
         {lampiran.length > 0 && (
@@ -1541,6 +1668,22 @@ const DaftarItem = memo(function DaftarItem({
               className="whitespace-pre-wrap text-sm italic text-neutral-400"
             >
               {m.teks}
+            </div>
+          );
+        if (m.k === "error")
+          return (
+            <div
+              key={i}
+              role="alert"
+              className="rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-sm text-red-100 shadow-sm"
+            >
+              <div className="mb-2 flex items-center gap-2 font-semibold text-red-300">
+                <span aria-hidden="true">⚠</span>
+                <span>Terjadi kesalahan</span>
+              </div>
+              <div className="whitespace-pre-wrap break-words text-red-100/90">
+                {m.teks}
+              </div>
             </div>
           );
         return (

@@ -268,7 +268,7 @@ wss.on("connection", (ws) => {
     ]
       .filter(Boolean)
       .join("\n");
-    kirim({ type: "riwayat", items: riwayat, pesan });
+    kirim({ type: "riwayat", items: riwayat, pesan, judulSesi: judulSesi || "" });
   }
 
   ws.on("close", () => {
@@ -276,16 +276,17 @@ wss.on("connection", (ws) => {
     sedangJalan?.abort();
   });
 
-  bacaDaftarModel().then((daftar) => {
+  // Muat sesi terakhir dulu, baru kirim init agar client langsung dapat riwayat
+  const siap = (async () => {
+    await muatSesiTerakhir();
+    const daftar = await bacaDaftarModel();
     kirim({
       type: "init",
       project: PROJECT_DIR,
       ...ringkasModel(daftar),
       aplikasiSendiri: PROJECT_DIR === APP_DIR,
-    })
-  });
-
-  const siap = muatSesiTerakhir();
+    });
+  })();
 
   ws.on("message", async (raw) => {
     let data;
@@ -318,6 +319,7 @@ wss.on("connection", (ws) => {
         d.terakhir = null;
         await tulisSesi(d).catch(() => {});
       }
+      kirim({ type: "riwayat", items: [], pesan: "", judulSesi: "" });
       return;
     }
 
@@ -356,17 +358,30 @@ wss.on("connection", (ws) => {
       } else if (command === "session_resume") {
         if (sedangJalan) return balas({ success: false, sibuk: true });
         const d = await bacaSesi();
-        const sesi = d.daftar.find((s) => s.id === arg);
+        const sesi = d.daftar.find((s) => s.id === arg.id);
         if (!sesi) return balas({ success: false });
+
+        // Update judul jika disediakan
+        if (arg.judul && typeof arg.judul === "string" && arg.judul.trim()) {
+          sesi.judul = arg.judul.trim().slice(0, 120);
+          sesi.waktu = new Date().toISOString(); // Update waktu saat edit judul
+        }
+
         sessionId = sesi.id;
         judulSesi = sesi.judul;
         riwayat = await bacaRiwayat(sesi.id);
         d.terakhir = sesi.id;
+
+        // Simpan perubahan judul ke file
         await tulisSesi(d).catch(() => {});
+
         kirim({
           type: "riwayat",
           items: riwayat,
-          pesan: `Melanjutkan sesi: ${sesi.judul}`,
+          pesan: arg.judul
+            ? `Judul diubah menjadi: ${sesi.judul}`
+            : `Melanjutkan sesi: ${sesi.judul}`,
+          judulSesi: sesi.judul,
         });
         balas({ success: true });
       } else if (command === "project_change") {
@@ -500,6 +515,8 @@ wss.on("connection", (ws) => {
         try {
           await catatSesi(sessionId, judulSesi);
           await tulisRiwayat(sessionId, riwayat);
+          // Kirim update judul sesi ke client
+          kirim({ type: "session_title", judul: judulSesi });
         } catch (e) {
           console.error("Gagal menyimpan sesi:", e.message);
         }

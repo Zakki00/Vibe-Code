@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -8,6 +8,50 @@ const REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm];
 const REHYPE_PLUGINS: Options["rehypePlugins"] = [
   [rehypeHighlight, { detect: false, ignoreMissing: true }],
 ];
+
+function PreWithCopy({ children }: { children: React.ReactNode }) {
+  const [tersalin, setTersalin] = useState(false);
+
+  const salinKode = () => {
+    // Ekstrak teks dari children
+    const extractText = (node: any): string => {
+      if (typeof node === "string") return node;
+      if (Array.isArray(node)) return node.map(extractText).join("");
+      if (node?.props?.children) return extractText(node.props.children);
+      return "";
+    };
+
+    const teks = extractText(children);
+    navigator.clipboard.writeText(teks).then(() => {
+      setTersalin(true);
+      setTimeout(() => setTersalin(false), 1500);
+    });
+  };
+
+  return (
+    <div className="group relative mb-3">
+      <button
+        onClick={salinKode}
+        className="absolute right-2 top-2 rounded bg-neutral-800 p-1.5 text-neutral-400 opacity-0 transition-opacity hover:bg-neutral-700 hover:text-neutral-200 group-hover:opacity-100"
+        title="Salin kode"
+      >
+        {tersalin ? (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2}>
+            <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2}>
+            <rect x="9" y="9" width="13" height="13" rx="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+      <pre className="scroll-halus overflow-auto rounded-lg bg-neutral-950 p-3 font-mono text-xs [&_code]:bg-transparent [&_code]:p-0">
+        {children}
+      </pre>
+    </div>
+  );
+}
 
 // Tailwind menghapus gaya bawaan HTML, jadi tampilan Markdown perlu diatur manual.
 const markdownKomponen: Components = {
@@ -38,11 +82,7 @@ const markdownKomponen: Components = {
       {children}
     </a>
   ),
-  pre: ({ children }) => (
-    <pre className="mb-3 scroll-halus overflow-auto rounded-lg bg-neutral-950 p-3 font-mono text-xs [&_code]:bg-transparent [&_code]:p-0">
-      {children}
-    </pre>
-  ),
+  pre: ({ children }) => <PreWithCopy>{children}</PreWithCopy>,
   code: ({ children, className }) =>
     className ? (
       <code className={className}>{children}</code>
