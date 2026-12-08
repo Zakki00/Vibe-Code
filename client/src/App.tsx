@@ -1326,7 +1326,9 @@ export default function App() {
 
           {sibuk && (
             <div className="flex items-center gap-2 text-sm text-neutral-400">
-              <span className="h-3 w-3 animate-spin rounded-full border-2 border-neutral-600 border-t-orange-500" />
+              <span className="relative flex h-4 w-4 shrink-0 items-center justify-center animate-spin rounded-full border-2 border-orange-500/40 border-t-orange-500">
+                <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+              </span>
               <span>
                 {label}... ({formatDurasi(detik)})
               </span>
