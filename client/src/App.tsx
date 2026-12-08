@@ -131,9 +131,22 @@ function ringkasAlat(nama: string, input: Masukan) {
     case "Grep":
       return { ringkas: "Mencari teks", detail: str(input.pattern) };
     case "Bash":
-      return { ringkas: "Menjalankan perintah", detail: str(input.command) };
+    case "PowerShell": {
+      const perintah =
+        str(input.command) ||
+        str(input.script) ||
+        str(input.code) ||
+        str(input.cmd);
+      return {
+        ringkas: nama === "PowerShell" ? "Menjalankan PowerShell" : "Menjalankan perintah",
+        detail: perintah || JSON.stringify(input, null, 2),
+      };
+    }
     default:
-      return { ringkas: nama, detail: "" };
+      return {
+        ringkas: nama,
+        detail: Object.keys(input).length ? JSON.stringify(input, null, 2) : "",
+      };
   }
 }
 
@@ -1686,30 +1699,52 @@ const DaftarItem = memo(function DaftarItem({
               </div>
             </div>
           );
+        const lanjutKeToolBerikutnya = items[i + 1]?.k === "alat";
         return (
-          <div key={i} className="space-y-1 text-sm">
-            <div className="flex items-center gap-2">
+          <div key={i} className="relative space-y-1 pb-2 pl-6 text-sm last:pb-0">
+            {lanjutKeToolBerikutnya && (
               <span
+                aria-hidden="true"
                 className={
-                  "h-2.5 w-2.5 rounded-full " +
-                  (m.galat
-                    ? "bg-red-500"
-                    : m.selesai
-                      ? "bg-green-500"
-                      : "animate-pulse bg-neutral-400")
+                  "absolute left-[7px] top-3 bottom-[-1.75rem] w-px origin-top " +
+                  (m.galat ? "bg-red-500/50" : "bg-emerald-500/50") +
+                  (m.selesai ? "" : " activity-connector-active")
                 }
               />
+            )}
+            <div className="relative flex min-h-6 items-center gap-2">
+              <span
+                className={
+                  "absolute -left-6 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full border-2 " +
+                  (m.galat
+                    ? "border-red-500 bg-neutral-900"
+                    : m.selesai
+                      ? "border-emerald-500 bg-neutral-900"
+                      : "border-emerald-400 bg-neutral-900 activity-ring-active")
+                }
+              >
+                <span
+                  className={
+                    "h-2 w-2 rounded-full " +
+                    (m.galat
+                      ? "bg-red-500"
+                      : m.selesai
+                        ? "bg-emerald-500"
+                        : "bg-emerald-400")
+                  }
+                />
+              </span>
               <span className="font-semibold">{m.ringkas}</span>
             </div>
             {m.detail && (
-              <div className="ml-1 break-all pl-4 font-mono text-xs text-neutral-500">
-                └ {m.detail}
+              <div className="break-all font-mono text-xs text-neutral-500">
+                {m.detail}
               </div>
             )}
             {m.selesai &&
               !m.galat &&
               (m.nama === "Edit" || m.nama === "Write") && (
-                <div className="pl-4">
+                <div>
                   <IsiAlat nama={m.nama} input={m.input} />
                 </div>
               )}
