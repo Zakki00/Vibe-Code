@@ -425,9 +425,9 @@ wss.on("connection", (ws) => {
           env: { ...process.env, CLAUDE_CODE_EFFORT_LEVEL: effortLevel },
           cwd: PROJECT_DIR,
           abortController: ac,
+          permissionMode: "default",
           includePartialMessages: true,
           resume: sessionId ?? undefined,
-          allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "WebSearch", "WebFetch"],
           canUseTool: (namaAlat, input) =>
             new Promise((selesai) => {
               const id = randomUUID();

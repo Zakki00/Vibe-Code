@@ -203,9 +203,17 @@ const IsiAlat = memo(function IsiAlat({ nama, input }: { nama: string; input: Ma
   const teks =
     nama === "Bash" ? str(input.command) : JSON.stringify(input, null, 2);
   return (
-    <pre className="scroll-halus max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-neutral-950 p-3 font-mono text-xs">
-      {teks}
-    </pre>
+    <div className="overflow-hidden rounded-xl border border-neutral-700/80 bg-[#151515]">
+      {nama === "Bash" && (
+        <div className="flex items-center justify-between border-b border-neutral-800 px-3 py-2 text-[11px] text-neutral-400">
+          <span className="font-medium text-neutral-300">Perintah yang akan dijalankan</span>
+          <span className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-neutral-400">bash</span>
+        </div>
+      )}
+      <pre className="scroll-halus max-h-56 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-3 font-mono text-[12px] leading-5 text-neutral-200">
+        {teks}
+      </pre>
+    </div>
   );
 });
 
@@ -1290,38 +1298,55 @@ export default function App() {
           />
 
           {izin && (
-            <div className="space-y-3 rounded-2xl border border-yellow-600 bg-neutral-800 p-4">
-              <div className="font-semibold text-yellow-400">
-                Claude meminta izin memakai alat: {izin.alat}
-              </div>
-              {str(izin.input.file_path) && (
-                <div className="break-all font-mono text-xs text-neutral-300">
-                  {str(izin.input.file_path)}
+            <section
+              aria-labelledby="permission-title"
+              className="overflow-hidden rounded-2xl border border-amber-500/70 bg-neutral-900 shadow-lg shadow-black/20"
+            >
+              <header className="flex items-start gap-3 border-b border-neutral-700/70 bg-amber-500/[0.07] px-4 py-3 sm:px-5">
+                <span aria-hidden="true" className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" />
+                  </svg>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 id="permission-title" className="font-semibold leading-6 text-amber-200">
+                    Claude solicita permiso
+                  </h2>
+                  <p className="text-sm text-neutral-400">
+                    Revisa la acción de <span className="font-medium text-neutral-200">{izin.alat}</span> antes de continuar.
+                  </p>
                 </div>
-              )}
-              <IsiAlat nama={izin.alat} input={izin.input} />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => jawabIzin(true)}
-                  className="rounded-xl bg-green-600 px-4 py-2 hover:bg-green-500"
-                >
-                  Izinkan
-                </button>
-                <button
-                  onClick={() => jawabIzin(true, true)}
-                  className="rounded-xl bg-green-700 px-4 py-2 hover:bg-green-600"
-                  title="Izinkan tindakan ini dan semua tindakan serupa di session ini"
-                >
-                  Izinkan Selalu
-                </button>
-                <button
-                  onClick={() => jawabIzin(false)}
-                  className="rounded-xl bg-red-600 px-4 py-2 hover:bg-red-500"
-                >
-                  Tolak
-                </button>
+              </header>
+              <div className="space-y-3 px-4 py-4 sm:px-5">
+                {str(izin.input.file_path) && (
+                  <div className="break-all rounded-lg border border-neutral-700/70 bg-neutral-950/60 px-3 py-2 font-mono text-xs leading-5 text-neutral-300">
+                    {str(izin.input.file_path)}
+                  </div>
+                )}
+                <IsiAlat nama={izin.alat} input={izin.input} />
+                <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-3">
+                  <button
+                    onClick={() => jawabIzin(true)}
+                    className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                  >
+                    Izinkan sekali
+                  </button>
+                  <button
+                    onClick={() => jawabIzin(true, true)}
+                    className="rounded-lg border border-emerald-700 bg-emerald-950/60 px-4 py-2 text-sm font-medium text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                    title="Izinkan tindakan ini dan semua tindakan serupa di session ini"
+                  >
+                    Izinkan selalu
+                  </button>
+                  <button
+                    onClick={() => jawabIzin(false)}
+                    className="ml-auto rounded-lg border border-red-800/80 bg-red-950/50 px-4 py-2 text-sm font-medium text-red-200 transition-colors hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                  >
+                    Tolak
+                  </button>
+                </div>
               </div>
-            </div>
+            </section>
           )}
 
           {sibuk && (
