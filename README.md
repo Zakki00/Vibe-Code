@@ -37,6 +37,49 @@ Jawaban dikirim kembali secara bertahap (streaming), sehingga tampil sedikit dem
 
 > Catatan: backend saat ini membatasi alat yang diizinkan ke `Read`, `Glob`, dan `Grep`. Tindakan lain yang diminta SDK akan memerlukan persetujuan melalui antarmuka; periksa setiap permintaan sebelum menyetujuinya.
 
+## Roadmap: pekerjaan terjadwal
+
+> **Status: antarmuka sedang dikerjakan; proses background belum diimplementasikan.**
+
+Tujuannya adalah menjalankan pekerjaan proyek pada waktu yang ditentukan pengguna, sambil menjaga Vibe-App dan 9Router tetap siap di background. Ketika jadwal tiba, jendela Vibe-App dibuka agar pekerjaan terlihat dan berjalan seperti penggunaan biasa. Setelah pekerjaan selesai, jendelanya ditutup kembali, tetapi proses background tetap aktif untuk jadwal berikutnya.
+
+### Alur fungsional yang diminta (desain UI belum disetujui)
+
+1. Pengguna mengetik `/jadwalkan` di chat.
+2. Vibe-App menampilkan card daftar pekerjaan terjadwal. Jika daftar kosong, tampilkan **“Tidak ada pekerjaan yang dijadwalkan”** dan tombol **Buat pekerjaan** di bawahnya.
+3. Tombol **Buat pekerjaan** membuka formulir dengan kolom judul, deskripsi pekerjaan, tanggal, dan waktu. **Simpan** menyimpan pekerjaan; **Hapus** pada formulir yang belum disimpan mengosongkan semua isian.
+4. Setelah disimpan, antarmuka kembali ke card daftar dan menampilkan pekerjaan yang baru dibuat.
+5. Setiap pekerjaan di daftar menyediakan tindakan **Lihat**, **Edit**, dan **Hapus**. **Hapus** dari daftar menghapus pekerjaan terjadwal tersebut.
+
+### Alur background yang direncanakan
+
+1. Komponen background Vibe-App tetap berjalan saat pengguna masuk ke Windows dan memastikan 9Router tersedia.
+2. Pada waktu jadwal, Vibe-App membuka jendela dan menjalankan tugas yang telah disimpan.
+3. Setelah agent selesai, Vibe-App menyimpan hasil/status pekerjaan, memberi tahu pengguna, lalu menutup jendela.
+4. Proses background dan 9Router tidak dihentikan; keduanya tetap menunggu jadwal selanjutnya.
+
+### Tahapan implementasi yang diusulkan
+
+- [x] **Rancangan antarmuka:** disetujui alur `/jadwalkan`, daftar pekerjaan kosong dengan tombol **Buat pekerjaan**, formulir judul/deskripsi/tanggal/waktu, simpan kembali ke daftar, serta tindakan **Lihat**, **Edit**, dan **Hapus**.
+- [ ] **Rancang ulang antarmuka scheduling:** desain prototipe yang sekarang belum disetujui sebagai hasil akhir. Minta AI/desainer lain mengerjakan desain baru sebelum mengubah UI lagi.
+- [ ] **Implementasikan desain scheduling yang disetujui:** perintah `/jadwalkan`, daftar, formulir buat/edit, detail pekerjaan, dan hapus. Prototipe UI saat ini menyimpan data di browser, tetapi belum dianggap selesai dan belum menjalankan pekerjaan otomatis.
+- [ ] **Tinjau rancangan background dan batasan:** pastikan perilaku startup, background, jadwal, dan penutupan jendela sesuai kebutuhan; tentukan perilaku saat laptop tidur atau mati ketika jadwal tiba.
+- [ ] **Periksa proses saat ini:** dokumentasikan cara `start.mjs` memulai backend, antarmuka, dan 9Router, serta bagaimana proses-proses tersebut dapat dikelola tanpa terminal.
+- [ ] **Rancang pengelola background Windows:** tentukan cara memulai saat pengguna login, menjaga satu instance, memeriksa status, dan keluar dengan aman. Pembuatan `.exe` bukan prasyarat mutlak untuk prototipe, tetapi opsi distribusi perlu diputuskan terpisah.
+- [ ] **Rancang dan buat pengelolaan jadwal:** menyimpan, mengubah, menonaktifkan, dan menghapus jadwal; tentukan zona waktu, jadwal berulang, dan pemulihan setelah laptop kembali aktif.
+- [ ] **Jalankan tugas pada waktunya:** buka jendela Vibe-App, muat prompt dan proyek yang dipilih, serta tampilkan status pekerjaan dan log hasil.
+- [ ] **Tentukan kebijakan izin dan kegagalan:** pekerjaan terjadwal dapat memerlukan persetujuan interaktif. Tentukan kapan tugas menunggu pengguna, kapan harus berhenti, dan bagaimana menangani 9Router yang tidak tersedia atau pekerjaan yang gagal.
+- [ ] **Tutup jendela setelah selesai:** hanya tutup tampilan tugas terjadwal; jangan hentikan pengelola background atau 9Router. Jika pengguna sedang memakai Vibe-App, jangan menutup jendela penggunaan aktif secara tak terduga.
+- [ ] **Uji skenario Windows:** login/logout, restart, laptop tidur/bangun, jadwal terlewat, aplikasi sudah terbuka, tugas gagal, dan beberapa jadwal berdekatan.
+
+### Keputusan yang masih perlu disepakati
+
+- Apakah jadwal yang terlewat saat laptop tidur/mati dijalankan begitu komputer aktif kembali atau dilewati?
+- Apakah tugas terjadwal selalu membuka jendela, termasuk ketika Vibe-App sudah terbuka?
+- Jika pekerjaan membutuhkan izin yang belum diberikan, apakah tugas menunggu interaksi, berhenti, atau memakai kebijakan terbatas yang ditentukan pengguna sebelumnya?
+- Apakah background dimulai hanya setelah pengguna mengaktifkan opsi **Jalankan saat masuk Windows**?
+- Notifikasi apa yang diinginkan saat tugas dimulai, selesai, atau gagal?
+
 ### Penyimpanan sesi
 
 Vibe Code menyimpan metadata sesi dan riwayat tampilan di folder `.vibe` pada folder proyek aktif. Riwayat ini dipakai untuk menampilkan kembali pesan dan kartu alat; kelanjutan percakapan agen menggunakan ID sesi Claude Agent SDK. Lampiran yang diunggah disimpan di `.vibe/uploads`.

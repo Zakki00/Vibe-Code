@@ -21,16 +21,19 @@ body,
     inherits: false;
     initial-value: 0deg;
 }
+
 @property --loading-ring-color {
     syntax: "<color>";
     inherits: true;
     initial-value: #dd7a5b;
 }
+
 @property --loading-ring-glow {
     syntax: "<color>";
     inherits: true;
     initial-value: #dd7a5b66;
 }
+
 .loading-animation {
     position: fixed;
     z-index: 50;
@@ -45,10 +48,22 @@ body,
     color: #f4f4f5;
     transition: --loading-ring-color .5s ease, --loading-ring-glow .5s ease;
 }
+
 .loading-animation[data-fase="sukses"],
-.loading-animation[data-fase="keluar"] { --loading-ring-color: #4ade80; --loading-ring-glow: #4ade8070; }
-.loading-animation[data-fase="gagal"] { --loading-ring-color: #fb7185; --loading-ring-glow: #fb718570; }
-.loading-animation > div { padding-top: 0 !important; }
+.loading-animation[data-fase="keluar"] {
+    --loading-ring-color: #4ade80;
+    --loading-ring-glow: #4ade8070;
+}
+
+.loading-animation[data-fase="gagal"] {
+    --loading-ring-color: #fb7185;
+    --loading-ring-glow: #fb718570;
+}
+
+.loading-animation>div {
+    padding-top: 0 !important;
+}
+
 .loading-stage {
     /* --loading-intro harus sama dengan INTRO_MS di LoadingAnimasi.tsx */
     --loading-intro: 5.6s;
@@ -59,6 +74,7 @@ body,
     height: 126px;
     margin: 0 auto;
 }
+
 .loading-unit {
     position: absolute;
     z-index: 2;
@@ -73,11 +89,16 @@ body,
     animation-duration: var(--loading-intro);
     animation-iteration-count: 1;
     animation-fill-mode: forwards;
-    animation-timing-function: cubic-bezier(.2,.8,.2,1);
+    animation-timing-function: cubic-bezier(.2, .8, .2, 1);
 }
-.loading-unit > svg,
-.loading-unit > img { position: relative; z-index: 2; }
-.loading-unit > .loading-robot {
+
+.loading-unit>svg,
+.loading-unit>img {
+    position: relative;
+    z-index: 2;
+}
+
+.loading-unit>.loading-robot {
     position: relative;
     z-index: 2;
     display: grid;
@@ -85,28 +106,45 @@ body,
     height: 54px;
     place-items: center;
 }
-.loading-unit > .loading-robot > svg {
+
+.loading-unit>.loading-robot>svg {
     display: block;
     width: 54px;
     height: 44px;
     overflow: visible;
 }
-.loading-router { color: white; animation-name: loading-router-intro; }
-.loading-router > svg { width: 36px; height: 36px; }
+
+.loading-router {
+    color: white;
+    animation-name: loading-router-intro;
+}
+
+.loading-router>svg {
+    width: 36px;
+    height: 36px;
+}
+
 .loading-vite {
     z-index: 3;
     border-radius: 17px;
     background: #242329;
     animation-name: loading-vite-intro;
 }
-.loading-vite > svg,
-.loading-vite > img { width: 42px; height: 42px; object-fit: contain; }
+
+.loading-vite>svg,
+.loading-vite>img {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+}
+
 .loading-claude {
     width: 70px;
     height: 70px;
     top: 15px;
     animation-name: loading-claude-intro;
 }
+
 /* Bingkai TIDAK boleh overflow:hidden: ring cahaya (inset:-2px) ikut terpotong
    dan hanya tersisa ~1px. Radius mengikuti .loading-unit supaya tidak ada celah di sudut. */
 .loading-frame {
@@ -117,14 +155,21 @@ body,
     background: #242329;
     box-shadow: 0 8px 24px #0005;
 }
-.loading-router .loading-frame { background: #532d27; }
-.loading-claude .loading-frame { background: #302521; }
+
+.loading-router .loading-frame {
+    background: #532d27;
+}
+
+.loading-claude .loading-frame {
+    background: #302521;
+}
 
 /* Garis progres antar logo. */
 .loading-bridge {
     position: absolute;
     z-index: 1;
-    top: 48px; /* sejajar titik tengah logo (top 19px + 62px/2 = 50px; tinggi garis 4px) */
+    top: 48px;
+    /* sejajar titik tengah logo (top 19px + 62px/2 = 50px; tinggi garis 4px) */
     width: calc(36% - 20px);
     height: 4px;
     overflow: hidden;
@@ -133,8 +178,19 @@ body,
     opacity: 0;
     animation: loading-bridge-show var(--loading-intro) linear forwards;
 }
-.loading-bridge-left { left: 14%; --loading-bridge-dir: -1; transform-origin: left center; }
-.loading-bridge-right { right: 14%; --loading-bridge-dir: 1; transform-origin: right center; }
+
+.loading-bridge-left {
+    left: 14%;
+    --loading-bridge-dir: -1;
+    transform-origin: left center;
+}
+
+.loading-bridge-right {
+    right: 14%;
+    --loading-bridge-dir: 1;
+    transform-origin: right center;
+}
+
 .loading-bridge span {
     position: absolute;
     inset: 0;
@@ -144,8 +200,14 @@ body,
     transform: scaleX(0);
     animation: loading-bridge-progress var(--loading-intro) ease-in-out forwards;
 }
-.loading-bridge-left span { transform-origin: left center; }
-.loading-bridge-right span { transform-origin: right center; }
+
+.loading-bridge-left span {
+    transform-origin: left center;
+}
+
+.loading-bridge-right span {
+    transform-origin: right center;
+}
 
 /* Ring cahaya bingkai: mulai dari sisi luar, terbelah ke atas dan ke bawah, bertemu di sisi tengah.
    Vite punya DUA ring: .loading-frame-fill (aliran dari Claude, masuk dari kanan)
@@ -168,31 +230,75 @@ body,
     --loading-frame-progress: 0deg;
     animation: loading-frame-charge var(--loading-intro) linear forwards;
 }
-.loading-vite .loading-frame::after { content: ""; }
-.loading-router .loading-frame-fill { --loading-frame-origin: 270deg; } /* mulai dari sisi kiri (luar) */
-.loading-claude .loading-frame-fill { --loading-frame-origin: 90deg; }  /* mulai dari sisi kanan (luar) */
-.loading-vite .loading-frame-fill { --loading-frame-origin: 90deg; }    /* masuk dari kanan (aliran Claude) */
-.loading-vite .loading-frame::after { --loading-frame-origin: 270deg; } /* masuk dari kiri (aliran 9Router) */
-.loading-vite .loading-frame-fill,
-.loading-vite .loading-frame::after { animation-name: loading-vite-charge; }
 
-.loading-caption { position: relative; z-index: 4; margin: 0; color: #a1a1aa; font-size: 12px; transition: color .25s ease; }
+.loading-vite .loading-frame::after {
+    content: "";
+}
+
+.loading-router .loading-frame-fill {
+    --loading-frame-origin: 270deg;
+}
+
+/* mulai dari sisi kiri (luar) */
+.loading-claude .loading-frame-fill {
+    --loading-frame-origin: 90deg;
+}
+
+/* mulai dari sisi kanan (luar) */
+.loading-vite .loading-frame-fill {
+    --loading-frame-origin: 90deg;
+}
+
+/* masuk dari kanan (aliran Claude) */
+.loading-vite .loading-frame::after {
+    --loading-frame-origin: 270deg;
+}
+
+/* masuk dari kiri (aliran 9Router) */
+.loading-vite .loading-frame-fill,
+.loading-vite .loading-frame::after {
+    animation-name: loading-vite-charge;
+}
+
+.loading-caption {
+    position: relative;
+    z-index: 4;
+    margin: 0;
+    color: #a1a1aa;
+    font-size: 12px;
+    transition: color .25s ease;
+}
+
 .loading-animation[data-fase="sukses"] .loading-caption,
-.loading-animation[data-fase="keluar"] .loading-caption { color: #4ade80; }
-.loading-animation[data-fase="gagal"] .loading-caption { color: #fb7185; }
+.loading-animation[data-fase="keluar"] .loading-caption {
+    color: #4ade80;
+}
+
+.loading-animation[data-fase="gagal"] .loading-caption {
+    color: #fb7185;
+}
 
 /* ---------- Fase GAGAL: garis progres dan ring Vite terus mencoba lagi, logo tetap di sisi ---------- */
 .loading-animation[data-fase="gagal"] .loading-bridge span {
     animation: loading-bridge-retry var(--loading-retry) ease-in-out infinite;
 }
+
 .loading-animation[data-fase="gagal"] .loading-vite .loading-frame-fill,
 .loading-animation[data-fase="gagal"] .loading-vite .loading-frame::after {
     animation: loading-vite-retry var(--loading-retry) linear infinite;
 }
 
 /* ---------- Fase SUKSES dan KELUAR: tahan keadaan akhir intro (tanpa memutar ulang) ---------- */
-.loading-animation:is([data-fase="sukses"], [data-fase="keluar"]) .loading-bridge { animation: none; opacity: 1; }
-.loading-animation:is([data-fase="sukses"], [data-fase="keluar"]) .loading-bridge span { animation: none; transform: scaleX(1); }
+.loading-animation:is([data-fase="sukses"], [data-fase="keluar"]) .loading-bridge {
+    animation: none;
+    opacity: 1;
+}
+
+.loading-animation:is([data-fase="sukses"], [data-fase="keluar"]) .loading-bridge span {
+    animation: none;
+    transform: scaleX(1);
+}
+
 .loading-animation:is([data-fase="sukses"], [data-fase="keluar"]) .loading-frame-fill,
 .loading-animation:is([data-fase="sukses"], [data-fase="keluar"]) .loading-vite .loading-frame::after {
     animation: none;
@@ -224,185 +330,396 @@ body,
 
 /* ---------- Keyframes INTRO (sekali jalan, ditahan di akhir) ---------- */
 @keyframes loading-router-intro {
-    0%,12.5% { left:50%; transform:translateX(-50%) scale(.78); opacity:.72 }
-    35%,100% { left:14%; transform:translateX(-50%) scale(1); opacity:1 }
+
+    0%,
+    12.5% {
+        left: 50%;
+        transform: translateX(-50%) scale(.78);
+        opacity: .72
+    }
+
+    35%,
+    100% {
+        left: 14%;
+        transform: translateX(-50%) scale(1);
+        opacity: 1
+    }
 }
+
 @keyframes loading-claude-intro {
-    0%,12.5% { left:50%; transform:translateX(-50%) scale(.78); opacity:.72 }
-    35%,100% { left:86%; transform:translateX(-50%) scale(1); opacity:1 }
+
+    0%,
+    12.5% {
+        left: 50%;
+        transform: translateX(-50%) scale(.78);
+        opacity: .72
+    }
+
+    35%,
+    100% {
+        left: 86%;
+        transform: translateX(-50%) scale(1);
+        opacity: 1
+    }
 }
+
 @keyframes loading-vite-intro {
-    0%,12.5% { transform:translateX(-50%) scale(.86); filter:brightness(.8) }
-    35%,100% { transform:translateX(-50%) scale(1); filter:brightness(1.12) }
+
+    0%,
+    12.5% {
+        transform: translateX(-50%) scale(.86);
+        filter: brightness(.8)
+    }
+
+    35%,
+    100% {
+        transform: translateX(-50%) scale(1);
+        filter: brightness(1.12)
+    }
 }
+
 /* Logo kiri/kanan: ring menyala SETELAH logo tiba di posisinya (35%). */
 @keyframes loading-frame-charge {
-    0%,36% { --loading-frame-progress:0deg; opacity:0 }
-    36.5% { --loading-frame-progress:0deg; opacity:1 }
-    55%,100% { --loading-frame-progress:180deg; opacity:1 }
+
+    0%,
+    36% {
+        --loading-frame-progress: 0deg;
+        opacity: 0
+    }
+
+    36.5% {
+        --loading-frame-progress: 0deg;
+        opacity: 1
+    }
+
+    55%,
+    100% {
+        --loading-frame-progress: 180deg;
+        opacity: 1
+    }
 }
+
 @keyframes loading-bridge-show {
-    0%,53.75% { opacity:0 }
-    57.5%,100% { opacity:1 }
+
+    0%,
+    53.75% {
+        opacity: 0
+    }
+
+    57.5%,
+    100% {
+        opacity: 1
+    }
 }
+
 @keyframes loading-bridge-progress {
-    0%,56.25% { transform:scaleX(0) }
-    80%,100% { transform:scaleX(1) }
+
+    0%,
+    56.25% {
+        transform: scaleX(0)
+    }
+
+    80%,
+    100% {
+        transform: scaleX(1)
+    }
 }
+
 /* Vite: ring menyala setelah garis progres dari kedua sisi tiba (80%). */
 @keyframes loading-vite-charge {
-    0%,79.5% { --loading-frame-progress:0deg; opacity:0 }
-    80% { --loading-frame-progress:0deg; opacity:1 }
-    97.5%,100% { --loading-frame-progress:180deg; opacity:1 }
+
+    0%,
+    79.5% {
+        --loading-frame-progress: 0deg;
+        opacity: 0
+    }
+
+    80% {
+        --loading-frame-progress: 0deg;
+        opacity: 1
+    }
+
+    97.5%,
+    100% {
+        --loading-frame-progress: 180deg;
+        opacity: 1
+    }
 }
 
 /* ---------- Keyframes GAGAL (berulang): garis ditarik balik, diisi lagi, ring Vite digambar ulang ---------- */
 @keyframes loading-bridge-retry {
-    0%,8% { transform:scaleX(1) }
-    14% { transform:scaleX(0) }
-    58%,100% { transform:scaleX(1) }
+
+    0%,
+    8% {
+        transform: scaleX(1)
+    }
+
+    14% {
+        transform: scaleX(0)
+    }
+
+    58%,
+    100% {
+        transform: scaleX(1)
+    }
 }
+
 @keyframes loading-vite-retry {
-    0%,8% { --loading-frame-progress:180deg; opacity:1 }
-    14% { --loading-frame-progress:180deg; opacity:0 }
-    14.1%,58% { --loading-frame-progress:0deg; opacity:0 }
-    58.5% { --loading-frame-progress:0deg; opacity:1 }
-    76%,100% { --loading-frame-progress:180deg; opacity:1 }
+
+    0%,
+    8% {
+        --loading-frame-progress: 180deg;
+        opacity: 1
+    }
+
+    14% {
+        --loading-frame-progress: 180deg;
+        opacity: 0
+    }
+
+    14.1%,
+    58% {
+        --loading-frame-progress: 0deg;
+        opacity: 0
+    }
+
+    58.5% {
+        --loading-frame-progress: 0deg;
+        opacity: 1
+    }
+
+    76%,
+    100% {
+        --loading-frame-progress: 180deg;
+        opacity: 1
+    }
 }
 
 /* ---------- Keyframes KELUAR ---------- */
 @keyframes loading-bridge-release {
-    0% { opacity:1; filter:brightness(1) drop-shadow(0 0 0 transparent); transform:translateX(0) scale(1,1); }
-    25% { opacity:1; filter:brightness(3) drop-shadow(0 0 8px var(--loading-ring-color, #dd7a5b)); transform:translateX(calc(var(--loading-bridge-dir) * 6px)) scale(.9,1.5); }
-    100% { opacity:0; filter:brightness(1.2) drop-shadow(0 0 0 transparent); transform:translateX(calc(var(--loading-bridge-dir) * 40px)) scale(.05,.1); }
+    0% {
+        opacity: 1;
+        filter: brightness(1) drop-shadow(0 0 0 transparent);
+        transform: translateX(0) scale(1, 1);
+    }
+
+    25% {
+        opacity: 1;
+        filter: brightness(3) drop-shadow(0 0 8px var(--loading-ring-color, #dd7a5b));
+        transform: translateX(calc(var(--loading-bridge-dir) * 6px)) scale(.9, 1.5);
+    }
+
+    100% {
+        opacity: 0;
+        filter: brightness(1.2) drop-shadow(0 0 0 transparent);
+        transform: translateX(calc(var(--loading-bridge-dir) * 40px)) scale(.05, .1);
+    }
 }
+
 @keyframes loading-ring-out {
-    from { opacity:1 }
-    to { opacity:0 }
+    from {
+        opacity: 1
+    }
+
+    to {
+        opacity: 0
+    }
 }
+
 @keyframes loading-router-outro {
-    from { left:14%; transform:translateX(-50%) scale(1); opacity:1 }
-    to { left:50%; transform:translateX(-50%) scale(.78); opacity:.72 }
+    from {
+        left: 14%;
+        transform: translateX(-50%) scale(1);
+        opacity: 1
+    }
+
+    to {
+        left: 50%;
+        transform: translateX(-50%) scale(.78);
+        opacity: .72
+    }
 }
+
 @keyframes loading-claude-outro {
-    from { left:86%; transform:translateX(-50%) scale(1); opacity:1 }
-    to { left:50%; transform:translateX(-50%) scale(.78); opacity:.72 }
+    from {
+        left: 86%;
+        transform: translateX(-50%) scale(1);
+        opacity: 1
+    }
+
+    to {
+        left: 50%;
+        transform: translateX(-50%) scale(.78);
+        opacity: .72
+    }
 }
+
 @keyframes loading-vite-outro {
-    from { transform:translateX(-50%) scale(1); filter:brightness(1.12) }
-    to { transform:translateX(-50%) scale(.86); filter:brightness(.8) }
+    from {
+        transform: translateX(-50%) scale(1);
+        filter: brightness(1.12)
+    }
+
+    to {
+        transform: translateX(-50%) scale(.86);
+        filter: brightness(.8)
+    }
 }
+
 @media (max-width: 480px) {
-    .loading-stage { transform: scale(.88); transform-origin: center center; margin-bottom: -12px; }
+    .loading-stage {
+        transform: scale(.88);
+        transform-origin: center center;
+        margin-bottom: -12px;
+    }
 }
 
 /* ===== DROPDOWN (Command Suggestions) ===== */
 .cmd-dropdown {
-  position: absolute;
-  bottom: 100%;
-  margin-bottom: 8px;
-  max-height: 280px;
-  overflow-y: auto;
-  background: #18181b;
-  border: 1px solid #3f3f46;
-  border-radius: 12px;
-  box-shadow: 0 12px 32px #000a, 0 0 0 1px #27272a;
-  z-index: 50;
-  animation: dropdown-in 140ms ease-out;
-  /* Use consistent scrollbar */
-  scrollbar-width: thin;
-  scrollbar-color: #3f3f46 transparent;
+    position: absolute;
+    bottom: 100%;
+    margin-bottom: 8px;
+    max-height: 280px;
+    overflow-y: auto;
+    background: #18181b;
+    border: 1px solid #3f3f46;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px #000a, 0 0 0 1px #27272a;
+    z-index: 50;
+    animation: dropdown-in 140ms ease-out;
+    /* Use consistent scrollbar */
+    scrollbar-width: thin;
+    scrollbar-color: #3f3f46 transparent;
 }
 
-.cmd-dropdown::-webkit-scrollbar { width: 6px; }
-.cmd-dropdown::-webkit-scrollbar-track { background: transparent; }
-.cmd-dropdown::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
+.cmd-dropdown::-webkit-scrollbar {
+    width: 6px;
 }
-.cmd-dropdown::-webkit-scrollbar-thumb:hover { background: #525252; }
+
+.cmd-dropdown::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.cmd-dropdown::-webkit-scrollbar-thumb {
+    background: #3f3f46;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+
+.cmd-dropdown::-webkit-scrollbar-thumb:hover {
+    background: #525252;
+}
 
 @keyframes dropdown-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .cmd-dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 14px;
-  border: none;
-  background: transparent;
-  color: #fafafa;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 100ms ease;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 14px;
+    border: none;
+    background: transparent;
+    color: #fafafa;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 100ms ease;
 }
 
 .cmd-dropdown-item:hover,
 .cmd-dropdown-item.selected {
-  background: #27272a;
+    background: #27272a;
 }
 
-.cmd-dropdown-item:first-child { border-radius: 12px 12px 0 0; }
-.cmd-dropdown-item:last-child { border-radius: 0 0 12px 12px; }
+.cmd-dropdown-item:first-child {
+    border-radius: 12px 12px 0 0;
+}
+
+.cmd-dropdown-item:last-child {
+    border-radius: 0 0 12px 12px;
+}
 
 .cmd-dropdown-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  padding: 2px 8px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
-  font-size: 11px;
-  font-weight: 500;
-  color: #e87d4b;
-  background: #e87d4b1a;
-  border: 1px solid #e87d4b33;
-  border-radius: 6px;
-  flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    padding: 2px 8px;
+    font-family: "JetBrains Mono", "Fira Code", monospace;
+    font-size: 11px;
+    font-weight: 500;
+    color: #e87d4b;
+    background: #e87d4b1a;
+    border: 1px solid #e87d4b33;
+    border-radius: 6px;
+    flex-shrink: 0;
 }
 
 .cmd-dropdown-desc {
-  flex: 1;
-  font-size: 13px;
-  color: #a1a1aa;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+    flex: 1;
+    font-size: 13px;
+    color: #a1a1aa;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .cmd-dropdown-divider {
-  height: 1px;
-  background: #3f3f46;
-  margin: 4px 0;
+    height: 1px;
+    background: #3f3f46;
+    margin: 4px 0;
 }
 
 /* Tool call timeline: subtle live ring and connector progress. */
 .activity-ring-active {
     animation: activity-ring-pulse 1.8s ease-out infinite;
 }
+
 .activity-connector-active {
     background: linear-gradient(to bottom, #10b981 0%, #10b981 45%, rgba(16, 185, 129, 0.16) 100%);
     background-size: 100% 220%;
     animation: activity-connector-flow 1.6s linear infinite;
 }
+
 @keyframes activity-ring-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.28); }
-    55% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0); }
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.28);
+    }
+
+    55% {
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0);
+    }
 }
+
 @keyframes activity-connector-flow {
-    from { background-position: 0 100%; }
-    to { background-position: 0 0%; }
+    from {
+        background-position: 0 100%;
+    }
+
+    to {
+        background-position: 0 0%;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+
+    *,
+    *::before,
+    *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         scroll-behavior: auto !important;
@@ -411,14 +728,21 @@ body,
 
 /* Pada panel sempit (split-screen), prioritaskan chat: navigasi dan kontrol turun ke baris kedua. */
 @media (max-width: 700px) {
-    .app-header { column-gap: 10px; }
-    .app-brand-row { gap: 2px; }
+    .app-header {
+        column-gap: 10px;
+    }
+
+    .app-brand-row {
+        gap: 2px;
+    }
+
     .app-project-path {
         order: 3;
         flex: 1 0 100%;
         display: block;
         padding-left: 36px;
     }
+
     .app-header-actions {
         order: 2;
         width: 100%;
@@ -426,21 +750,41 @@ body,
         justify-content: flex-start;
         gap: 8px;
     }
-    .app-header-actions > .app-nav { order: 0; }
-    .app-header-actions > :not(.app-nav) { order: 1; }
-    .app-header-actions > .app-nav,
-    .app-header-actions > :not(.app-nav) { flex-shrink: 0; }
+
+    .app-header-actions>.app-nav {
+        order: 0;
+    }
+
+    .app-header-actions> :not(.app-nav) {
+        order: 1;
+    }
+
+    .app-header-actions>.app-nav,
+    .app-header-actions> :not(.app-nav) {
+        flex-shrink: 0;
+    }
 }
+
 @media (min-width: 701px) {
-    .app-project-path { display: block; }
+    .app-project-path {
+        display: block;
+    }
 }
+
 @media (max-width: 420px) {
-    .app-header-actions { flex-wrap: wrap; }
-    .app-header-actions > .relative:last-of-type { margin-left: 0; }
+    .app-header-actions {
+        flex-wrap: wrap;
+    }
+
+    .app-header-actions>.relative:last-of-type {
+        margin-left: 0;
+    }
 }
 
 /* Sakelar izin Claude Code: border digambar oleh komponen BorderIzin (SVG). */
-.app-permission-toggle { background: transparent; }
+.app-permission-toggle {
+    background: transparent;
+}
 
 /* Tetap bisa digulir, tetapi scrollbar disembunyikan. */
 .scroll-tipis {
@@ -522,4 +866,45 @@ body,
 .hljs-deletion {
     color: #ffdcd7;
     background: #67060c;
+}
+
+/* Panel pekerjaan terjadwal: geser masuk dari kanan (layar lebar) dan naik pelan (kartu/layar sempit). */
+@keyframes jadwal-geser-masuk {
+    from {
+        opacity: 0;
+        transform: translateX(2.5rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes jadwal-naik-masuk {
+    from {
+        opacity: 0;
+        transform: translateY(0.75rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.jadwal-geser {
+    animation: jadwal-geser-masuk 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.jadwal-naik {
+    animation: jadwal-naik-masuk 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .jadwal-geser,
+    .jadwal-naik {
+        animation: none;
+    }
 }

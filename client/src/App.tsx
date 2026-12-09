@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 import RobotPixel from "./RobotPixel";
 import BorderIzin from "./BorderIzin";
 import LoadingAnimasi from "./LoadingAnimasi";
@@ -23,7 +23,13 @@ type Lampiran = {
   data: string;
   pratinjau?: string;
 };
-type LampiranItem = { nama: string; tipe?: string; url?: string; data?: string; pratinjau?: string };
+type LampiranItem = {
+  nama: string;
+  tipe?: string;
+  url?: string;
+  data?: string;
+  pratinjau?: string;
+};
 type Item =
   | { k: "saya"; teks: string; lampiran?: LampiranItem[] }
   | { k: "ai"; teks: string; durasiDetik?: number }
@@ -41,6 +47,17 @@ type Item =
     };
 type Sesi = { id: string; judul: string; waktu: string };
 type Izin = { id: string; alat: string; input: Masukan };
+type PekerjaanTerjadwal = {
+  id: string;
+  judul: string;
+  deskripsi: string;
+  tanggal: string;
+  waktu: string;
+};
+type FormJadwal = {
+  mode: "buat" | "edit" | "lihat";
+  pekerjaan: PekerjaanTerjadwal;
+};
 
 const KATA = ["Memahami pertanyaan", "Memproses", "Menyusun jawaban"];
 const DAFTAR_EFFORT = ["low", "medium", "high", "xhigh"];
@@ -72,6 +89,7 @@ const PERINTAH = [
   { nama: "/clear", ket: "Sama seperti /new" },
   { nama: "/effort", ket: "Lihat atau ganti effort, contoh: /effort medium" },
   { nama: "/resume", ket: "Pilih dan lanjutkan sesi lama di folder ini" },
+  { nama: "/jadwalkan", ket: "Kelola pekerjaan terjadwal" },
   {
     nama: "/model",
     ket: "Lihat atau ganti model, contoh: /model kr/deepseek-3.2",
@@ -116,7 +134,6 @@ const formatDurasi = (totalDetik: number) => {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const namaFile = (p: string) => p.split(/[\\/]/).pop() || p;
 
-
 function ringkasAlat(nama: string, input: Masukan) {
   const f = str(input.file_path);
   switch (nama) {
@@ -138,7 +155,10 @@ function ringkasAlat(nama: string, input: Masukan) {
         str(input.code) ||
         str(input.cmd);
       return {
-        ringkas: nama === "PowerShell" ? "Menjalankan PowerShell" : "Menjalankan perintah",
+        ringkas:
+          nama === "PowerShell"
+            ? "Menjalankan PowerShell"
+            : "Menjalankan perintah",
         detail: perintah || JSON.stringify(input, null, 2),
       };
     }
@@ -150,7 +170,13 @@ function ringkasAlat(nama: string, input: Masukan) {
   }
 }
 
-const Diff =  memo(function Diff({ lama, baru }: { lama: string; baru: string }) {
+const Diff = memo(function Diff({
+  lama,
+  baru,
+}: {
+  lama: string;
+  baru: string;
+}) {
   const baris = (t: string) => (t === "" ? [] : t.split("\n"));
   const lamaLines = baris(lama);
   const baruLines = baris(baru);
@@ -196,7 +222,13 @@ const Diff =  memo(function Diff({ lama, baru }: { lama: string; baru: string })
   );
 });
 
-const IsiAlat = memo(function IsiAlat({ nama, input }: { nama: string; input: Masukan }) {
+const IsiAlat = memo(function IsiAlat({
+  nama,
+  input,
+}: {
+  nama: string;
+  input: Masukan;
+}) {
   if (nama === "Edit")
     return <Diff lama={str(input.old_string)} baru={str(input.new_string)} />;
   if (nama === "Write") return <Diff lama="" baru={str(input.content)} />;
@@ -206,8 +238,12 @@ const IsiAlat = memo(function IsiAlat({ nama, input }: { nama: string; input: Ma
     <div className="overflow-hidden rounded-xl border border-neutral-700/80 bg-[#151515]">
       {nama === "Bash" && (
         <div className="flex items-center justify-between border-b border-neutral-800 px-3 py-2 text-[11px] text-neutral-400">
-          <span className="font-medium text-neutral-300">Perintah yang akan dijalankan</span>
-          <span className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-neutral-400">bash</span>
+          <span className="font-medium text-neutral-300">
+            Perintah yang akan dijalankan
+          </span>
+          <span className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-neutral-400">
+            bash
+          </span>
         </div>
       )}
       <pre className="scroll-halus max-h-56 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-3 font-mono text-[12px] leading-5 text-neutral-200">
@@ -349,10 +385,15 @@ function PesanUser({
                     src={item.url}
                     alt={item.nama}
                     className="h-auto max-h-64 max-w-[min(70vw,24rem)] rounded-lg object-contain cursor-zoom-in hover:opacity-90 transition-opacity sm:max-w-[min(60vw,24rem)]"
-                    onClick={() => item.url && setViewerGambar({ url: item.url, nama: item.nama })}
+                    onClick={() =>
+                      item.url &&
+                      setViewerGambar({ url: item.url, nama: item.nama })
+                    }
                     title="Klik untuk memperbesar"
                   />
-                ) : item.url && (item.tipe === "application/pdf" || item.nama.endsWith(".pdf")) ? (
+                ) : item.url &&
+                  (item.tipe === "application/pdf" ||
+                    item.nama.endsWith(".pdf")) ? (
                   <a
                     href={item.url}
                     target="_blank"
@@ -362,7 +403,11 @@ function PesanUser({
                   >
                     📄 {item.nama}
                   </a>
-                ) : item.url && (item.tipe?.startsWith("text/") || item.nama.match(/\.(md|txt|json|js|ts|jsx|tsx|py|rs|go|java|c|cpp|html|css|scss|yml|yaml|xml|sql|sh|bat|ps1)$/i)) ? (
+                ) : item.url &&
+                  (item.tipe?.startsWith("text/") ||
+                    item.nama.match(
+                      /\.(md|txt|json|js|ts|jsx|tsx|py|rs|go|java|c|cpp|html|css|scss|yml|yaml|xml|sql|sh|bat|ps1)$/i,
+                    )) ? (
                   <a
                     href={item.url}
                     target="_blank"
@@ -435,8 +480,6 @@ function PesanUser({
   );
 }
 
-
-
 function PesanAI({
   teks,
   durasiDetik,
@@ -450,7 +493,9 @@ function PesanAI({
 }) {
   return (
     <div className="min-w-0 text-neutral-200 space-y-2 group">
-      <Suspense fallback={<div className="whitespace-pre-wrap">{teks || "..."}</div>}>
+      <Suspense
+        fallback={<div className="whitespace-pre-wrap">{teks || "..."}</div>}
+      >
         <RenderWithThinking teks={teks} />
       </Suspense>
       {durasiDetik !== undefined && (
@@ -458,7 +503,7 @@ function PesanAI({
           Dijawab dalam {formatDurasi(durasiDetik)}
         </div>
       )}
-     
+
       <div className="flex gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {onCopy && (
           <TombolAksi judul="Salin" onClick={onCopy}>
@@ -471,6 +516,444 @@ function PesanAI({
           </TombolAksi>
         )}
       </div>
+    </div>
+  );
+}
+
+// Mengikuti lebar jendela; dipakai agar panel jadwal berdampingan dengan chat di layar lebar.
+function useLayarLebar(minLebar: number) {
+  const query = `(min-width: ${minLebar}px)`;
+  const [lebar, setLebar] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(query);
+    const ubah = () => setLebar(mql.matches);
+    ubah();
+    mql.addEventListener("change", ubah);
+    return () => mql.removeEventListener("change", ubah);
+  }, [query]);
+  return lebar;
+}
+
+const formatJadwal = (p: PekerjaanTerjadwal) => {
+  const d = new Date(`${p.tanggal}T${p.waktu || "00:00"}`);
+  if (Number.isNaN(d.getTime())) return `${p.tanggal} · ${p.waktu}`;
+  const tanggal = d.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  return `${tanggal} · ${p.waktu}`;
+};
+
+const dua = (n: number) => String(n).padStart(2, "0");
+const tanggalLokal = (d: Date) =>
+  `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`;
+const jamLokal = (d: Date) => `${dua(d.getHours())}:${dua(d.getMinutes())}`;
+// Pekerjaan harus dijadwalkan setelah saat ini.
+const sudahLewat = (tanggal: string, waktu: string, sekarang: Date) =>
+  !!tanggal &&
+  !!waktu &&
+  new Date(`${tanggal}T${waktu}`).getTime() <= sekarang.getTime();
+
+const KOLOM_JADWAL =
+  "w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2.5 text-neutral-100 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-400/20 read-only:text-neutral-300";
+const TOMBOL_SEKUNDER =
+  "rounded-lg border border-neutral-700 px-4 py-2 text-sm text-neutral-300 transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400";
+const TOMBOL_BAHAYA =
+  "rounded-lg border border-red-900/80 px-4 py-2 text-sm text-red-300 transition-colors hover:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400";
+
+// Tetap terpasang sebentar setelah `aktif` mati, supaya animasi keluar sempat berjalan.
+function useTertunda(aktif: boolean, ms: number) {
+  const [terpasang, setTerpasang] = useState(aktif);
+  useEffect(() => {
+    if (aktif) {
+      setTerpasang(true);
+      return;
+    }
+    const t = setTimeout(() => setTerpasang(false), ms);
+    return () => clearTimeout(t);
+  }, [aktif, ms]);
+  return terpasang || aktif;
+}
+
+const TOMBOL_ITEM =
+  "rounded-lg border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-40 ";
+
+// Dua kartu: daftar pekerjaan di atas, formulir di bawah. Selama formulir buat/edit aktif,
+// kartu daftar dikunci agar isian diselesaikan atau dibatalkan lebih dulu.
+function PanelJadwal({
+  daftar,
+  form,
+  setForm,
+  onSimpan,
+  onHapus,
+  onTutup,
+}: {
+  daftar: PekerjaanTerjadwal[];
+  form: FormJadwal | null;
+  setForm: (f: FormJadwal | null) => void;
+  onSimpan: () => void;
+  onHapus: (id: string) => void;
+  onTutup: () => void;
+}) {
+  const urut = [...daftar].sort((a, b) =>
+    `${a.tanggal}T${a.waktu}`.localeCompare(`${b.tanggal}T${b.waktu}`),
+  );
+  const formRef = useRef<HTMLElement>(null);
+  const lihat = form?.mode === "lihat";
+  const terkunci = form?.mode === "buat" || form?.mode === "edit";
+  const idForm = form?.pekerjaan.id;
+  const modeForm = form?.mode;
+
+  // Waktu "sekarang" diperbarui berkala agar batas jam ikut maju selama formulir terbuka.
+  const [sekarang, setSekarang] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setSekarang(new Date()), 15000);
+    return () => clearInterval(t);
+  }, []);
+  const hariIni = tanggalLokal(sekarang);
+  const menit = new Date(sekarang.getTime() + 60000);
+  const mengisi = form !== null && !lihat;
+  const hariIniDipilih = mengisi && form.pekerjaan.tanggal === hariIni;
+  // Jam minimal hanya berlaku bila tanggal yang dipilih hari ini (dan menit berikutnya masih hari ini).
+  const waktuMin =
+    hariIniDipilih && tanggalLokal(menit) === hariIni
+      ? jamLokal(menit)
+      : undefined;
+  const lewat =
+    mengisi &&
+    sudahLewat(form.pekerjaan.tanggal, form.pekerjaan.waktu, sekarang);
+
+  // Saat formulir dibuka, gulir ke kartu formulir di bawah daftar.
+  useEffect(() => {
+    if (!idForm) return;
+    const pelan = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    formRef.current?.scrollIntoView({
+      behavior: pelan ? "auto" : "smooth",
+      block: "nearest",
+    });
+  }, [idForm, modeForm]);
+
+  const ubah =
+    (kolom: "judul" | "deskripsi" | "tanggal" | "waktu") =>
+    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (form)
+        setForm({
+          ...form,
+          pekerjaan: { ...form.pekerjaan, [kolom]: e.target.value },
+        });
+    };
+  const kosongkan = () => {
+    if (form)
+      setForm({
+        ...form,
+        pekerjaan: {
+          ...form.pekerjaan,
+          judul: "",
+          deskripsi: "",
+          tanggal: "",
+          waktu: "",
+        },
+      });
+  };
+  const buka = (mode: FormJadwal["mode"], pekerjaan: PekerjaanTerjadwal) =>
+    setForm({ mode, pekerjaan });
+
+  return (
+    <div className="mx-auto w-full space-y-4">
+      {/* Kartu 1: daftar pekerjaan */}
+      <section
+        aria-labelledby="schedule-list-title"
+        className="overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
+      >
+        <header className="relative flex items-center justify-between overflow-hidden border-b border-neutral-700/80 bg-gradient-to-br from-neutral-800 to-neutral-900 px-5 py-5 sm:px-7 sm:py-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-8 -top-20 h-52 w-52 rounded-full border border-orange-400/10"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-1 top-0 h-36 w-36 rounded-full border border-orange-400/[0.07]"
+          />
+          <div className="relative flex min-w-0 items-center gap-4">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-orange-400/20 bg-orange-400/10 text-orange-300">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <h1
+                id="schedule-list-title"
+                className="text-lg font-semibold tracking-tight text-white sm:text-xl"
+              >
+                Pekerjaan terjadwal
+              </h1>
+              <p className="mt-1 text-sm text-neutral-400">
+                Atur pekerjaan yang akan dijalankan sesuai waktu.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onTutup}
+            disabled={terkunci}
+            title={terkunci ? "Simpan atau batalkan isian dulu" : undefined}
+            className="relative ml-3 shrink-0 rounded-lg border border-neutral-700 px-3 py-2 text-sm text-neutral-300 transition-colors hover:border-neutral-500 hover:bg-neutral-700/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:bg-transparent"
+          >
+            Tutup
+          </button>
+        </header>
+
+        <div className="space-y-4 p-5 sm:p-7">
+          {terkunci && (
+            <p
+              role="status"
+              className="rounded-lg border border-orange-400/25 bg-orange-400/[0.07] px-3 py-2 text-sm text-orange-200"
+            >
+              Selesaikan atau batalkan isian di bawah dulu sebelum mengubah
+              daftar.
+            </p>
+          )}
+
+          {urut.length === 0 ? (
+            <div className="grid min-h-44 place-items-center rounded-xl border border-dashed border-neutral-700 bg-neutral-950/50 px-5 text-center text-neutral-400">
+              <p>Tidak ada pekerjaan yang dijadwalkan</p>
+            </div>
+          ) : (
+            <ul
+              className={
+                "space-y-3 transition-opacity " + (terkunci ? "opacity-70" : "")
+              }
+            >
+              {urut.map((p) => (
+                <li
+                  key={p.id}
+                  className={
+                    "flex flex-col gap-3 rounded-xl border bg-neutral-950/60 p-4 sm:flex-row sm:items-center sm:justify-between " +
+                    (form?.pekerjaan.id === p.id
+                      ? "border-orange-400/60"
+                      : "border-neutral-700")
+                  }
+                >
+                  <div className="min-w-0">
+                    <h2 className="truncate font-semibold text-neutral-100">
+                      {p.judul}
+                    </h2>
+                    <p className="mt-1 text-sm text-neutral-400">
+                      {formatJadwal(p)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      disabled={terkunci}
+                      onClick={() => buka("lihat", p)}
+                      className={
+                        TOMBOL_ITEM +
+                        "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
+                      }
+                    >
+                      Lihat
+                    </button>
+                    <button
+                      type="button"
+                      disabled={terkunci}
+                      onClick={() => buka("edit", p)}
+                      className={
+                        TOMBOL_ITEM +
+                        "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
+                      }
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={terkunci}
+                      onClick={() => onHapus(p.id)}
+                      className={
+                        TOMBOL_ITEM +
+                        "border-red-900/80 text-red-300 hover:bg-red-950/60 focus-visible:ring-red-400 disabled:hover:bg-transparent"
+                      }
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            disabled={terkunci}
+            onClick={() =>
+              buka("buat", {
+                id: crypto.randomUUID(),
+                judul: "",
+                deskripsi: "",
+                tanggal: "",
+                waktu: "",
+              })
+            }
+            className="w-full rounded-xl bg-orange-500 px-4 py-3 font-semibold text-neutral-950 transition-colors hover:bg-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-orange-500"
+          >
+            Buat pekerjaan
+          </button>
+        </div>
+      </section>
+
+      {/* Kartu 2: formulir, hanya tampil saat membuat, mengedit, atau melihat detail */}
+      {form && (
+        <section
+          ref={formRef}
+          key={`${form.mode}-${form.pekerjaan.id}`}
+          aria-labelledby="schedule-form-title"
+          className="jadwal-naik overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
+        >
+          <header className="border-b border-neutral-700/80 px-5 py-4 sm:px-7">
+            <h2
+              id="schedule-form-title"
+              className="font-semibold text-neutral-100"
+            >
+              {form.mode === "buat"
+                ? "Buat pekerjaan"
+                : form.mode === "edit"
+                  ? "Edit pekerjaan"
+                  : "Detail pekerjaan"}
+            </h2>
+            <p className="mt-1 text-sm text-neutral-400">
+              Pekerjaan disimpan di perangkat ini; penjadwal background belum
+              aktif.
+            </p>
+          </header>
+          <form
+            className="space-y-4 p-5 sm:p-7"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSimpan();
+            }}
+          >
+            <label className="block space-y-1.5 text-sm text-neutral-300">
+              Judul pekerjaan
+              <input
+                autoFocus={!lihat}
+                readOnly={lihat}
+                required
+                value={form.pekerjaan.judul}
+                onChange={ubah("judul")}
+                className={KOLOM_JADWAL}
+                placeholder="Contoh: Buat halaman profil"
+              />
+            </label>
+            <label className="block space-y-1.5 text-sm text-neutral-300">
+              Deskripsi pekerjaan
+              <textarea
+                readOnly={lihat}
+                required
+                rows={4}
+                value={form.pekerjaan.deskripsi}
+                onChange={ubah("deskripsi")}
+                className={KOLOM_JADWAL + " resize-y"}
+                placeholder="Jelaskan apa yang perlu dikerjakan..."
+              />
+            </label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block space-y-1.5 text-sm text-neutral-300">
+                Tanggal
+                <input
+                  readOnly={lihat}
+                  required
+                  type="date"
+                  min={lihat ? undefined : hariIni}
+                  value={form.pekerjaan.tanggal}
+                  onChange={ubah("tanggal")}
+                  className={KOLOM_JADWAL}
+                />
+              </label>
+              <label className="block space-y-1.5 text-sm text-neutral-300">
+                Waktu
+                <input
+                  readOnly={lihat}
+                  required
+                  type="time"
+                  min={waktuMin}
+                  value={form.pekerjaan.waktu}
+                  onChange={ubah("waktu")}
+                  aria-invalid={lewat || undefined}
+                  className={
+                    KOLOM_JADWAL +
+                    (lewat ? " border-red-500/70 focus:border-red-400" : "")
+                  }
+                />
+                {hariIniDipilih && waktuMin && !lewat && (
+                  <span className="block text-xs text-neutral-500">
+                    Hari ini, mulai {waktuMin}
+                  </span>
+                )}
+              </label>
+            </div>
+            {lewat && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-900/70 bg-red-950/40 px-3 py-2 text-sm text-red-200"
+              >
+                Waktu tersebut sudah lewat. Pilih tanggal dan jam setelah
+                sekarang.
+              </p>
+            )}
+            <footer className="flex flex-wrap justify-between gap-2 border-t border-neutral-800 pt-4">
+              {form.mode === "buat" ? (
+                <button
+                  type="button"
+                  onClick={kosongkan}
+                  className={TOMBOL_SEKUNDER}
+                >
+                  Hapus isian
+                </button>
+              ) : form.mode === "edit" ? (
+                <button
+                  type="button"
+                  onClick={() => onHapus(form.pekerjaan.id)}
+                  className={TOMBOL_BAHAYA}
+                >
+                  Hapus pekerjaan
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="ml-auto flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm(null)}
+                  className={TOMBOL_SEKUNDER}
+                >
+                  {lihat ? "Tutup" : "Batal"}
+                </button>
+                {!lihat && (
+                  <button
+                    type="submit"
+                    disabled={lewat}
+                    className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-neutral-950 transition-colors hover:bg-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-orange-500"
+                  >
+                    Simpan
+                  </button>
+                )}
+              </div>
+            </footer>
+          </form>
+        </section>
+      )}
     </div>
   );
 }
@@ -496,7 +979,10 @@ export default function App() {
     new Set(),
   );
   const [pilihSesi, setPilihSesi] = useState<number | null>(null);
-  const [editJudulSesi, setEditJudulSesi] = useState<{ index: number; judul: string } | null>(null);
+  const [editJudulSesi, setEditJudulSesi] = useState<{
+    index: number;
+    judul: string;
+  } | null>(null);
   const [projectPath, setProjectPath] = useState("");
   const [judulSesiAktif, setJudulSesiAktif] = useState("");
   const [, setAplikasiSendiri] = useState(false);
@@ -507,13 +993,67 @@ export default function App() {
   const izinkanSemuaRef = useRef(izinkanSemua);
   izinkanSemuaRef.current = izinkanSemua;
   const [tampilanRouter, setTampilanRouter] = useState(false);
+  const [tampilanJadwal, setTampilanJadwal] = useState(false);
+  const [pekerjaanTerjadwal, setPekerjaanTerjadwal] = useState<
+    PekerjaanTerjadwal[]
+  >(() => {
+    try {
+      const data: unknown = JSON.parse(
+        localStorage.getItem("vibe-scheduled-jobs") || "[]",
+      );
+      return Array.isArray(data) ? (data as PekerjaanTerjadwal[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [formJadwal, setFormJadwal] = useState<FormJadwal | null>(null);
+  const layarLebar = useLayarLebar(1200);
+  const jadwalTerpasang = useTertunda(tampilanJadwal, 320);
+  const simpanDaftarJadwal = (next: PekerjaanTerjadwal[]) => {
+    setPekerjaanTerjadwal(next);
+    try {
+      localStorage.setItem("vibe-scheduled-jobs", JSON.stringify(next));
+    } catch {
+      /* penyimpanan browser penuh atau diblokir */
+    }
+  };
+  const simpanFormJadwal = () => {
+    if (!formJadwal || formJadwal.mode === "lihat") {
+      setFormJadwal(null);
+      return;
+    }
+    const p = {
+      ...formJadwal.pekerjaan,
+      judul: formJadwal.pekerjaan.judul.trim(),
+      deskripsi: formJadwal.pekerjaan.deskripsi.trim(),
+    };
+    if (!p.judul || !p.deskripsi || !p.tanggal || !p.waktu) return;
+    if (sudahLewat(p.tanggal, p.waktu, new Date())) return;
+    simpanDaftarJadwal(
+      formJadwal.mode === "edit"
+        ? pekerjaanTerjadwal.map((x) => (x.id === p.id ? p : x))
+        : [...pekerjaanTerjadwal, p],
+    );
+    setFormJadwal(null);
+  };
+  const hapusJadwal = (id: string) => {
+    simpanDaftarJadwal(pekerjaanTerjadwal.filter((x) => x.id !== id));
+    setFormJadwal((f) => (f && f.pekerjaan.id === id ? null : f));
+  };
+  const tutupJadwal = () => {
+    setTampilanJadwal(false);
+    setFormJadwal(null);
+  };
   // Pengguna yang memilih mengurangi gerakan langsung melewati animasi pembuka.
   const [animasiAwalSelesai, setAnimasiAwalSelesai] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [lampiran, setLampiran] = useState<Lampiran[]>([]);
   const [dragOver, setDragOver] = useState(false);
-  const [viewerGambar, setViewerGambar] = useState<{ url: string; nama: string } | null>(null);
+  const [viewerGambar, setViewerGambar] = useState<{
+    url: string;
+    nama: string;
+  } | null>(null);
   const izinkanSelaluRef = useRef<Set<string>>(new Set());
   const ws = useRef<WebSocket | null>(null);
   const bawah = useRef<HTMLDivElement>(null);
@@ -661,10 +1201,7 @@ export default function App() {
           setItems((p) => {
             const terakhir = p[p.length - 1];
             if (terakhir?.k !== "ai") return p;
-            return [
-              ...p.slice(0, -1),
-              { ...terakhir, durasiDetik },
-            ];
+            return [...p.slice(0, -1), { ...terakhir, durasiDetik }];
           });
           setSibuk(false);
           setStatus("");
@@ -672,7 +1209,10 @@ export default function App() {
           mulaiResponsRef.current = 0;
         }
         if (m.type === "error") {
-          setItems((p) => [...p, { k: "error", teks: String(m.message ?? "Terjadi kesalahan.") }]);
+          setItems((p) => [
+            ...p,
+            { k: "error", teks: String(m.message ?? "Terjadi kesalahan.") },
+          ]);
           setSibuk(false);
           setStatus("");
           setIzin(null);
@@ -693,9 +1233,14 @@ export default function App() {
           if (m.command === "project_current") info(`Folder proyek: ${d.path}`);
           if (m.command === "tools_list") {
             const daftar = (d.tools ?? [])
-              .map((alat: { name: string; description: string }) => `• ${alat.name} — ${alat.description}`)
+              .map(
+                (alat: { name: string; description: string }) =>
+                  `• ${alat.name} — ${alat.description}`,
+              )
               .join("\n");
-            info(`Tool yang tersedia di Vibe-App:\n${daftar}\n\n${d.note ?? ""}`);
+            info(
+              `Tool yang tersedia di Vibe-App:\n${daftar}\n\n${d.note ?? ""}`,
+            );
           }
           if (m.command === "project_change") {
             if (d.success) {
@@ -802,6 +1347,10 @@ export default function App() {
       case "/resume":
         kirimWs({ type: "command", command: "session_list" });
         break;
+      case "/jadwalkan":
+        setTampilanJadwal(true);
+        setFormJadwal(null);
+        break;
       case "/model":
         if (arg) gantiModel(arg);
         else kirimWs({ type: "command", command: "model_list", arg: "buka" });
@@ -829,7 +1378,7 @@ export default function App() {
             "• Read — Membaca isi file proyek.\n" +
             "• Glob — Mencari file berdasarkan pola nama.\n" +
             "• Grep — Mencari teks di dalam file proyek.\n\n" +
-            "Tool untuk mengubah file atau menjalankan perintah tidak diaktifkan."
+            "Tool untuk mengubah file atau menjalankan perintah tidak diaktifkan.",
         );
         break;
       case "/9router":
@@ -1027,7 +1576,10 @@ export default function App() {
       // Tombol E untuk edit judul
       if (e.key === "e" || e.key === "E") {
         e.preventDefault();
-        setEditJudulSesi({ index: pilihSesi, judul: daftarSesi[pilihSesi].judul });
+        setEditJudulSesi({
+          index: pilihSesi,
+          judul: daftarSesi[pilihSesi].judul,
+        });
         return;
       }
       if (
@@ -1118,7 +1670,11 @@ export default function App() {
                 );
               }}
               aria-pressed={izinkanSemua}
-              title={izinkanSemua ? "Izinkan Semua aktif — klik untuk menonaktifkan" : "Klik untuk mengizinkan semua tindakan alat tanpa konfirmasi"}
+              title={
+                izinkanSemua
+                  ? "Izinkan Semua aktif — klik untuk menonaktifkan"
+                  : "Klik untuk mengizinkan semua tindakan alat tanpa konfirmasi"
+              }
               className={
                 "app-permission-toggle relative isolate flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 sm:text-base " +
                 (izinkanSemua
@@ -1152,7 +1708,12 @@ export default function App() {
                 type="button"
                 onClick={() => setTampilanRouter(false)}
                 aria-pressed={!tampilanRouter}
-                className={"rounded-md px-2 py-1 text-xs transition-colors " + (!tampilanRouter ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white")}
+                className={
+                  "rounded-md px-2 py-1 text-xs transition-colors " +
+                  (!tampilanRouter
+                    ? "bg-neutral-600 text-white"
+                    : "text-neutral-400 hover:text-white")
+                }
               >
                 Vibe-App
               </button>
@@ -1160,7 +1721,12 @@ export default function App() {
                 type="button"
                 onClick={() => setTampilanRouter(true)}
                 aria-pressed={tampilanRouter}
-                className={"rounded-md px-2 py-1 text-xs transition-colors " + (tampilanRouter ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white")}
+                className={
+                  "rounded-md px-2 py-1 text-xs transition-colors " +
+                  (tampilanRouter
+                    ? "bg-neutral-600 text-white"
+                    : "text-neutral-400 hover:text-white")
+                }
               >
                 9Router
               </button>
@@ -1236,7 +1802,7 @@ export default function App() {
         </div>
       </header>
 
-      {!terhubung && !tampilanRouter && (
+      {!terhubung && !tampilanRouter && !tampilanJadwal && (
         <div className="bg-red-950 px-4 py-1.5 text-sm text-red-200">
           Terputus dari server, mencoba menyambung kembali...
         </div>
@@ -1249,412 +1815,511 @@ export default function App() {
           className="h-full min-h-0 w-full flex-1 border-0 bg-white"
           referrerPolicy="no-referrer"
         />
-      ) : <main
-        ref={mainRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          dekatBawah.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-        }}
-        className={
-          "scroll-tipis flex-1 overflow-y-auto px-4 py-6 transition-colors " +
-          (dragOver ? "bg-neutral-800" : "")
-        }
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setDragOver(true);
-        }}
-        onDragLeave={(e) => {
-          if (e.currentTarget === e.target) setDragOver(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setDragOver(false);
-          const files = Array.from(e.dataTransfer.files);
-          if (files.length > 0) tambahBerkas(files);
-        }}
-      >
-        <div className="mx-auto w-full max-w-3xl space-y-4">
-          {!terhubung || !animasiAwalSelesai ? (
-            <LoadingAnimasi
-              terhubung={terhubung}
-              onSelesai={() => setAnimasiAwalSelesai(true)}
-            />
-          ) : items.length === 0 ? (
-            <div className="pt-16 text-center text-neutral-500">
-              Tanyakan sesuatu tentang proyek Anda, atau ketik / untuk melihat
-              perintah.
-            </div>
-          ) : null}
-          <DaftarItem
-            items={items}
-            expanded={expandedMessages}
-            onToggle={onToggleStabil}
-            onEdit={onEditStabil}
-            onRegenerate={onRegenerateStabil}
-            setViewerGambar={setViewerGambar}
-          />
-
-          {izin && (
-            <section
-              aria-labelledby="permission-title"
-              className="overflow-hidden rounded-2xl border border-amber-500/70 bg-neutral-900 shadow-lg shadow-black/20"
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <main
+              ref={mainRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                dekatBawah.current =
+                  el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+              }}
+              className={
+                "scroll-tipis relative min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 transition-colors " +
+                (tampilanJadwal && !layarLebar ? "hidden " : "") +
+                (dragOver ? "bg-neutral-800" : "")
+              }
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget === e.target) setDragOver(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOver(false);
+                const files = Array.from(e.dataTransfer.files);
+                if (files.length > 0) tambahBerkas(files);
+              }}
             >
-              <header className="flex items-start gap-3 border-b border-neutral-700/70 bg-amber-500/[0.07] px-4 py-3 sm:px-5">
-                <span aria-hidden="true" className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" />
-                  </svg>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 id="permission-title" className="font-semibold leading-6 text-amber-200">
-                    Claude solicita permiso
-                  </h2>
-                  <p className="text-sm text-neutral-400">
-                    Revisa la acción de <span className="font-medium text-neutral-200">{izin.alat}</span> antes de continuar.
-                  </p>
-                </div>
-              </header>
-              <div className="space-y-3 px-4 py-4 sm:px-5">
-                {str(izin.input.file_path) && (
-                  <div className="break-all rounded-lg border border-neutral-700/70 bg-neutral-950/60 px-3 py-2 font-mono text-xs leading-5 text-neutral-300">
-                    {str(izin.input.file_path)}
+              <div className="mx-auto w-full max-w-3xl space-y-4">
+                {!terhubung || !animasiAwalSelesai ? (
+                  <LoadingAnimasi
+                    terhubung={terhubung}
+                    onSelesai={() => setAnimasiAwalSelesai(true)}
+                  />
+                ) : items.length === 0 ? (
+                  <div className="pt-16 text-center text-neutral-500">
+                    Tanyakan sesuatu tentang proyek Anda, atau ketik / untuk
+                    melihat perintah.
+                  </div>
+                ) : null}
+                <DaftarItem
+                  items={items}
+                  expanded={expandedMessages}
+                  onToggle={onToggleStabil}
+                  onEdit={onEditStabil}
+                  onRegenerate={onRegenerateStabil}
+                  setViewerGambar={setViewerGambar}
+                />
+
+                {izin && (
+                  <section
+                    aria-labelledby="permission-title"
+                    className="overflow-hidden rounded-2xl border border-amber-500/70 bg-neutral-900 shadow-lg shadow-black/20"
+                  >
+                    <header className="flex items-start gap-3 border-b border-neutral-700/70 bg-amber-500/[0.07] px-4 py-3 sm:px-5">
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-4 w-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" />
+                        </svg>
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h2
+                          id="permission-title"
+                          className="font-semibold leading-6 text-amber-200"
+                        >
+                          Claude solicita permiso
+                        </h2>
+                        <p className="text-sm text-neutral-400">
+                          Revisa la acción de{" "}
+                          <span className="font-medium text-neutral-200">
+                            {izin.alat}
+                          </span>{" "}
+                          antes de continuar.
+                        </p>
+                      </div>
+                    </header>
+                    <div className="space-y-3 px-4 py-4 sm:px-5">
+                      {str(izin.input.file_path) && (
+                        <div className="break-all rounded-lg border border-neutral-700/70 bg-neutral-950/60 px-3 py-2 font-mono text-xs leading-5 text-neutral-300">
+                          {str(izin.input.file_path)}
+                        </div>
+                      )}
+                      <IsiAlat nama={izin.alat} input={izin.input} />
+                      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-3">
+                        <button
+                          onClick={() => jawabIzin(true)}
+                          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                        >
+                          Izinkan sekali
+                        </button>
+                        <button
+                          onClick={() => jawabIzin(true, true)}
+                          className="rounded-lg border border-emerald-700 bg-emerald-950/60 px-4 py-2 text-sm font-medium text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                          title="Izinkan tindakan ini dan semua tindakan serupa di session ini"
+                        >
+                          Izinkan selalu
+                        </button>
+                        <button
+                          onClick={() => jawabIzin(false)}
+                          className="ml-auto rounded-lg border border-red-800/80 bg-red-950/50 px-4 py-2 text-sm font-medium text-red-200 transition-colors hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {sibuk && (
+                  <div className="flex items-center gap-2 text-sm text-neutral-400">
+                    <span className="relative flex h-4 w-4 shrink-0 items-center justify-center animate-spin rounded-full border-2 border-orange-500/40 border-t-orange-500">
+                      <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                    </span>
+                    <span>
+                      {label}... ({formatDurasi(detik)})
+                    </span>
                   </div>
                 )}
-                <IsiAlat nama={izin.alat} input={izin.input} />
-                <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-3">
-                  <button
-                    onClick={() => jawabIzin(true)}
-                    className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                  >
-                    Izinkan sekali
-                  </button>
-                  <button
-                    onClick={() => jawabIzin(true, true)}
-                    className="rounded-lg border border-emerald-700 bg-emerald-950/60 px-4 py-2 text-sm font-medium text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                    title="Izinkan tindakan ini dan semua tindakan serupa di session ini"
-                  >
-                    Izinkan selalu
-                  </button>
-                  <button
-                    onClick={() => jawabIzin(false)}
-                    className="ml-auto rounded-lg border border-red-800/80 bg-red-950/50 px-4 py-2 text-sm font-medium text-red-200 transition-colors hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                  >
-                    Tolak
-                  </button>
-                </div>
+                <div ref={bawah} />
               </div>
-            </section>
-          )}
+              {sibuk && (
+                <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-56 bg-gradient-to-t from-neutral-950/80 via-neutral-950/40 to-transparent" />
+              )}
+            </main>
 
-          {sibuk && (
-            <div className="flex items-center gap-2 text-sm text-neutral-400">
-              <span className="relative flex h-4 w-4 shrink-0 items-center justify-center animate-spin rounded-full border-2 border-orange-500/40 border-t-orange-500">
-                <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
-              </span>
-              <span>
-                {label}... ({formatDurasi(detik)})
-              </span>
-            </div>
-          )}
-          <div ref={bawah} />
-        </div>
-      </main>}
-
-      {viewerGambar && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
-          onClick={() => setViewerGambar(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Pratinjau gambar: ${viewerGambar.nama}`}
-        >
-          <button
-            onClick={() => setViewerGambar(null)}
-            className="absolute top-4 right-4 z-10 rounded-full bg-neutral-800/80 p-2 text-neutral-200 backdrop-blur-sm hover:bg-neutral-700 transition-colors"
-            aria-label="Tutup pratinjau"
-          >
-            ✕
-          </button>
-          <div className="relative max-w-[90vw] max-h-[90vh] p-2">
-            <img
-              src={viewerGambar.url}
-              alt={viewerGambar.nama}
-              className="max-w-full max-h-[90vh] object-contain"
-            />
-            <div className="mt-2 text-center text-sm text-neutral-300">
-              {viewerGambar.nama}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!tampilanRouter && <footer className="relative border-t border-neutral-800 p-3">
-        {pilihModel !== null && (
-          <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
-            <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
-              Pilih model · ↑↓ untuk memilih · Enter untuk konfirmasi · Esc
-              untuk batal
-            </div>
-            {daftarModel.map((nama, i) => (
-              <button
-                key={nama}
-                onMouseEnter={() => setPilihModel(i)}
-                onClick={() => {
-                  gantiModel(nama);
-                  setPilihModel(null);
-                  inputRef.current?.focus();
-                }}
-                className={
-                  "flex w-full items-center justify-between gap-3 px-4 py-2 text-left font-mono text-sm " +
-                  (i === pilihModel ? "bg-neutral-700" : "")
-                }
-              >
-                <span>{nama}</span>
-                {nama === model && (
-                  <span className="text-xs text-orange-400">dipakai</span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-        {saran.length > 0 && (
-          <div ref={commandDropdownRef} className="cmd-dropdown absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl" role="listbox" aria-label="Pilih perintah">
-            {saran.map((p, i) => (
-              <button
-                data-command-index={i}
-                key={p.nama}
-                role="option"
-                aria-selected={i === idxSaran}
-                onMouseEnter={() => setIdxSaran(i)}
-                onClick={() => {
-                  setInput("");
-                  perintah(p.nama);
-                }}
-                className={`cmd-dropdown-item ${i === idxSaran ? "selected" : ""}`}
-              >
-                <span className="cmd-dropdown-kbd">{p.nama}</span>
-                <span className="cmd-dropdown-desc">{p.ket}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {pilihSesi !== null && editJudulSesi === null && (
-          <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
-            <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
-              Pilih sesi · ↑↓ untuk memilih · Enter untuk melanjutkan · E untuk edit judul · Esc
-              untuk batal
-            </div>
-            {daftarSesi.map((s, i) => (
-              <div
-                key={s.id}
-                onMouseEnter={() => setPilihSesi(i)}
-                className={
-                  "flex w-full items-center justify-between gap-3 px-4 py-2 " +
-                  (i === pilihSesi ? "bg-neutral-700" : "")
-                }
-              >
-                <button
-                  onClick={() => {
-                    kirimWs({
-                      type: "command",
-                      command: "session_resume",
-                      arg: { id: s.id },
-                    });
-                    setPilihSesi(null);
-                    inputRef.current?.focus();
-                  }}
-                  className="flex-1 truncate text-left"
-                >
-                  {s.judul}
-                </button>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-xs text-neutral-500">
-                    {waktuSingkat(s.waktu)}
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditJudulSesi({ index: i, judul: s.judul });
-                    }}
-                    className="rounded p-1 text-neutral-400 hover:bg-neutral-600 hover:text-neutral-200 transition-colors"
-                    title="Edit judul"
-                  >
-                    <IkonEdit />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {editJudulSesi !== null && (
-          <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
-            <div className="border-b border-neutral-700 px-4 py-2 text-xs text-neutral-400">
-              Edit judul sesi · Enter simpan · Esc batal
-            </div>
-            <div className="p-4 space-y-3">
-              <input
-                autoFocus
-                defaultValue={editJudulSesi.judul}
-                onChange={(e) => setEditJudulSesi({ ...editJudulSesi, judul: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const { index, judul } = editJudulSesi;
-                    const sesi = daftarSesi[index];
-                    if (sesi) {
-                      kirimWs({
-                        type: "command",
-                        command: "session_resume",
-                        arg: { id: sesi.id, judul: judul.trim() },
-                      });
-                    }
-                    setEditJudulSesi(null);
-                    setPilihSesi(null);
-                    inputRef.current?.focus();
-                  } else if (e.key === "Escape") {
-                    setEditJudulSesi(null);
-                  }
-                }}
-                className="w-full rounded-lg bg-neutral-700 px-3 py-2 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-orange-500"
-                placeholder="Judul sesi"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  onClick={() => {
-                    setEditJudulSesi(null);
-                    inputRef.current?.focus();
-                  }}
-                  className="rounded-lg bg-neutral-600 px-3 py-1.5 text-xs hover:bg-neutral-500"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={() => {
-                    const { index, judul } = editJudulSesi;
-                    const sesi = daftarSesi[index];
-                    if (sesi) {
-                      kirimWs({
-                        type: "command",
-                        command: "session_resume",
-                        arg: { id: sesi.id, judul: judul.trim() },
-                      });
-                    }
-                    setEditJudulSesi(null);
-                    setPilihSesi(null);
-                    inputRef.current?.focus();
-                  }}
-                  className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs hover:bg-orange-500"
-                >
-                  Simpan & Lanjutkan
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        {lampiran.length > 0 && (
-          <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
-            {lampiran.map((l, i) => (
-              <div
-                key={i}
-                className="flex items-center gap-2 rounded-lg bg-neutral-800 py-1 pl-2 pr-1 text-xs"
-              >
-                {l.pratinjau && l.tipe?.startsWith("image/") ? (
-                  <img
-                    src={l.pratinjau}
-                    alt={l.nama}
-                    className="h-8 w-8 rounded object-cover cursor-zoom-in hover:opacity-80 transition-opacity"
-                    onClick={() => setViewerGambar({ url: l.pratinjau as string, nama: l.nama })}
-                    title="Klik untuk memperbesar"
+            {tampilanJadwal && !layarLebar && (
+              <main className="scroll-tipis relative min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,rgba(234,88,12,0.09),transparent_55%)] px-4 py-8 sm:px-6 lg:py-12">
+                <div className="jadwal-naik mx-auto w-full max-w-4xl">
+                  <PanelJadwal
+                    daftar={pekerjaanTerjadwal}
+                    form={formJadwal}
+                    setForm={setFormJadwal}
+                    onSimpan={simpanFormJadwal}
+                    onHapus={hapusJadwal}
+                    onTutup={tutupJadwal}
                   />
-                ) : l.tipe === "application/pdf" || l.nama.endsWith(".pdf") ? (
-                  <span className="text-blue-400" title="PDF">📄</span>
-                ) : l.tipe?.startsWith("text/") || l.nama.match(/\.(md|txt|json|js|ts|jsx|tsx|py|rs|go|java|c|cpp|html|css|scss|yml|yaml|xml|sql|sh|bat|ps1)$/i) ? (
-                  <span className="text-green-400" title="File teks">📝</span>
-                ) : (
-                  <span className="text-neutral-400" title="File">📎</span>
-                )}
-                <span className="max-w-40 truncate">{l.nama}</span>
+                </div>
+              </main>
+            )}
+
+            {viewerGambar && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+                onClick={() => setViewerGambar(null)}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Pratinjau gambar: ${viewerGambar.nama}`}
+              >
                 <button
-                  onClick={() =>
-                    setLampiran((p) => p.filter((_, j) => j !== i))
-                  }
-                  className="rounded px-1.5 text-neutral-400 hover:bg-neutral-700 hover:text-white"
-                  title="Hapus lampiran"
+                  onClick={() => setViewerGambar(null)}
+                  className="absolute top-4 right-4 z-10 rounded-full bg-neutral-800/80 p-2 text-neutral-200 backdrop-blur-sm hover:bg-neutral-700 transition-colors"
+                  aria-label="Tutup pratinjau"
                 >
                   ✕
                 </button>
+                <div className="relative max-w-[90vw] max-h-[90vh] p-2">
+                  <img
+                    src={viewerGambar.url}
+                    alt={viewerGambar.nama}
+                    className="max-w-full max-h-[90vh] object-contain"
+                  />
+                  <div className="mt-2 text-center text-sm text-neutral-300">
+                    {viewerGambar.nama}
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
-        )}
-        <div className="mx-auto flex max-w-3xl">
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              tambahBerkas(Array.from(e.target.files ?? []));
-              e.target.value = "";
-            }}
-          />
-          <div className="flex-1 flex items-end gap-2 rounded-xl bg-neutral-800 px-3 py-2">
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={sibuk}
-              title="Lampirkan gambar atau file"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-lg text-neutral-400 transition-all hover:text-neutral-200 disabled:opacity-40"
-            >
-              +
-            </button>
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-                setIdxSaran(0);
-                setPilihModel(null);
-                setPilihSesi(null);
-              }}
-              onKeyDown={tekan}
-              onPaste={(e) => {
-                const f = Array.from(e.clipboardData.files);
-                if (f.length > 0) {
-                  e.preventDefault();
-                  tambahBerkas(f);
-                }
-              }}
-              rows={1}
-              placeholder="Tanyakan sesuatu... (Enter kirim, Shift+Enter baris baru)"
-              className="tscroll-tipis flex-1 resize-none overflow-y-auto bg-transparent outline-none placeholder:text-neutral-500"
-            />
-            {sibuk ? (
-              <button
-                onClick={berhenti}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-neutral-200"
-                title="Stop"
-              >
-                ⏹
-              </button>
-            ) : (
-              <button
-                onClick={kirim}
-                disabled={
-                  !terhubung || (!input.trim() && lampiran.length === 0)
-                }
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-orange-400 disabled:opacity-40"
-                title="Kirim (Enter)"
-              >
-                ↑
-              </button>
+            )}
+
+            {!tampilanRouter && (
+              <footer className="relative border-t border-neutral-800 p-3">
+                {pilihModel !== null && (
+                  <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+                    <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
+                      Pilih model · ↑↓ untuk memilih · Enter untuk konfirmasi ·
+                      Esc untuk batal
+                    </div>
+                    {daftarModel.map((nama, i) => (
+                      <button
+                        key={nama}
+                        onMouseEnter={() => setPilihModel(i)}
+                        onClick={() => {
+                          gantiModel(nama);
+                          setPilihModel(null);
+                          inputRef.current?.focus();
+                        }}
+                        className={
+                          "flex w-full items-center justify-between gap-3 px-4 py-2 text-left font-mono text-sm " +
+                          (i === pilihModel ? "bg-neutral-700" : "")
+                        }
+                      >
+                        <span>{nama}</span>
+                        {nama === model && (
+                          <span className="text-xs text-orange-400">
+                            dipakai
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {saran.length > 0 && (
+                  <div
+                    ref={commandDropdownRef}
+                    className="cmd-dropdown absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl"
+                    role="listbox"
+                    aria-label="Pilih perintah"
+                  >
+                    {saran.map((p, i) => (
+                      <button
+                        data-command-index={i}
+                        key={p.nama}
+                        role="option"
+                        aria-selected={i === idxSaran}
+                        onMouseEnter={() => setIdxSaran(i)}
+                        onClick={() => {
+                          setInput("");
+                          perintah(p.nama);
+                        }}
+                        className={`cmd-dropdown-item ${i === idxSaran ? "selected" : ""}`}
+                      >
+                        <span className="cmd-dropdown-kbd">{p.nama}</span>
+                        <span className="cmd-dropdown-desc">{p.ket}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {pilihSesi !== null && editJudulSesi === null && (
+                  <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+                    <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
+                      Pilih sesi · ↑↓ untuk memilih · Enter untuk melanjutkan ·
+                      E untuk edit judul · Esc untuk batal
+                    </div>
+                    {daftarSesi.map((s, i) => (
+                      <div
+                        key={s.id}
+                        onMouseEnter={() => setPilihSesi(i)}
+                        className={
+                          "flex w-full items-center justify-between gap-3 px-4 py-2 " +
+                          (i === pilihSesi ? "bg-neutral-700" : "")
+                        }
+                      >
+                        <button
+                          onClick={() => {
+                            kirimWs({
+                              type: "command",
+                              command: "session_resume",
+                              arg: { id: s.id },
+                            });
+                            setPilihSesi(null);
+                            inputRef.current?.focus();
+                          }}
+                          className="flex-1 truncate text-left"
+                        >
+                          {s.judul}
+                        </button>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-xs text-neutral-500">
+                            {waktuSingkat(s.waktu)}
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditJudulSesi({ index: i, judul: s.judul });
+                            }}
+                            className="rounded p-1 text-neutral-400 hover:bg-neutral-600 hover:text-neutral-200 transition-colors"
+                            title="Edit judul"
+                          >
+                            <IkonEdit />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {editJudulSesi !== null && (
+                  <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+                    <div className="border-b border-neutral-700 px-4 py-2 text-xs text-neutral-400">
+                      Edit judul sesi · Enter simpan · Esc batal
+                    </div>
+                    <div className="p-4 space-y-3">
+                      <input
+                        autoFocus
+                        defaultValue={editJudulSesi.judul}
+                        onChange={(e) =>
+                          setEditJudulSesi({
+                            ...editJudulSesi,
+                            judul: e.target.value,
+                          })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const { index, judul } = editJudulSesi;
+                            const sesi = daftarSesi[index];
+                            if (sesi) {
+                              kirimWs({
+                                type: "command",
+                                command: "session_resume",
+                                arg: { id: sesi.id, judul: judul.trim() },
+                              });
+                            }
+                            setEditJudulSesi(null);
+                            setPilihSesi(null);
+                            inputRef.current?.focus();
+                          } else if (e.key === "Escape") {
+                            setEditJudulSesi(null);
+                          }
+                        }}
+                        className="w-full rounded-lg bg-neutral-700 px-3 py-2 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-orange-500"
+                        placeholder="Judul sesi"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          onClick={() => {
+                            setEditJudulSesi(null);
+                            inputRef.current?.focus();
+                          }}
+                          className="rounded-lg bg-neutral-600 px-3 py-1.5 text-xs hover:bg-neutral-500"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          onClick={() => {
+                            const { index, judul } = editJudulSesi;
+                            const sesi = daftarSesi[index];
+                            if (sesi) {
+                              kirimWs({
+                                type: "command",
+                                command: "session_resume",
+                                arg: { id: sesi.id, judul: judul.trim() },
+                              });
+                            }
+                            setEditJudulSesi(null);
+                            setPilihSesi(null);
+                            inputRef.current?.focus();
+                          }}
+                          className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs hover:bg-orange-500"
+                        >
+                          Simpan & Lanjutkan
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {lampiran.length > 0 && (
+                  <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
+                    {lampiran.map((l, i) => (
+                      <div
+                        key={i}
+                        className="flex items-center gap-2 rounded-lg bg-neutral-800 py-1 pl-2 pr-1 text-xs"
+                      >
+                        {l.pratinjau && l.tipe?.startsWith("image/") ? (
+                          <img
+                            src={l.pratinjau}
+                            alt={l.nama}
+                            className="h-8 w-8 rounded object-cover cursor-zoom-in hover:opacity-80 transition-opacity"
+                            onClick={() =>
+                              setViewerGambar({
+                                url: l.pratinjau as string,
+                                nama: l.nama,
+                              })
+                            }
+                            title="Klik untuk memperbesar"
+                          />
+                        ) : l.tipe === "application/pdf" ||
+                          l.nama.endsWith(".pdf") ? (
+                          <span className="text-blue-400" title="PDF">
+                            📄
+                          </span>
+                        ) : l.tipe?.startsWith("text/") ||
+                          l.nama.match(
+                            /\.(md|txt|json|js|ts|jsx|tsx|py|rs|go|java|c|cpp|html|css|scss|yml|yaml|xml|sql|sh|bat|ps1)$/i,
+                          ) ? (
+                          <span className="text-green-400" title="File teks">
+                            📝
+                          </span>
+                        ) : (
+                          <span className="text-neutral-400" title="File">
+                            📎
+                          </span>
+                        )}
+                        <span className="max-w-40 truncate">{l.nama}</span>
+                        <button
+                          onClick={() =>
+                            setLampiran((p) => p.filter((_, j) => j !== i))
+                          }
+                          className="rounded px-1.5 text-neutral-400 hover:bg-neutral-700 hover:text-white"
+                          title="Hapus lampiran"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mx-auto flex max-w-3xl">
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    multiple
+                    hidden
+                    onChange={(e) => {
+                      tambahBerkas(Array.from(e.target.files ?? []));
+                      e.target.value = "";
+                    }}
+                  />
+                  <div className="flex-1 flex items-end gap-2 rounded-xl bg-neutral-800 px-3 py-2">
+                    <button
+                      onClick={() => fileRef.current?.click()}
+                      disabled={sibuk}
+                      title="Lampirkan gambar atau file"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-lg text-neutral-400 transition-all hover:text-neutral-200 disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                    <textarea
+                      ref={inputRef}
+                      value={input}
+                      onChange={(e) => {
+                        setInput(e.target.value);
+                        setIdxSaran(0);
+                        setPilihModel(null);
+                        setPilihSesi(null);
+                      }}
+                      onKeyDown={tekan}
+                      onPaste={(e) => {
+                        const f = Array.from(e.clipboardData.files);
+                        if (f.length > 0) {
+                          e.preventDefault();
+                          tambahBerkas(f);
+                        }
+                      }}
+                      rows={1}
+                      placeholder="Tanyakan sesuatu... (Enter kirim, Shift+Enter baris baru)"
+                      className="tscroll-tipis flex-1 resize-none overflow-y-auto bg-transparent outline-none placeholder:text-neutral-500"
+                    />
+                    {sibuk ? (
+                      <button
+                        onClick={berhenti}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-neutral-200"
+                        title="Stop"
+                      >
+                        ⏹
+                      </button>
+                    ) : (
+                      <button
+                        onClick={kirim}
+                        disabled={
+                          !terhubung || (!input.trim() && lampiran.length === 0)
+                        }
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-orange-400 disabled:opacity-40"
+                        title="Kirim (Enter)"
+                      >
+                        ↑
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </footer>
             )}
           </div>
+
+          {layarLebar && (
+            <aside
+              aria-hidden={!tampilanJadwal}
+              className={
+                "shrink-0 overflow-hidden border-neutral-800 bg-neutral-950/35 transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none " +
+                (tampilanJadwal
+                  ? "w-[min(44vw,560px)] border-l opacity-100"
+                  : "w-0 border-l-0 opacity-0")
+              }
+            >
+              <div className="scroll-tipis h-full w-[min(44vw,560px)] overflow-y-auto p-4 xl:p-6">
+                {jadwalTerpasang && (
+                  <div className="jadwal-geser">
+                    <PanelJadwal
+                      daftar={pekerjaanTerjadwal}
+                      form={formJadwal}
+                      setForm={setFormJadwal}
+                      onSimpan={simpanFormJadwal}
+                      onHapus={hapusJadwal}
+                      onTutup={tutupJadwal}
+                    />
+                  </div>
+                )}
+              </div>
+            </aside>
+          )}
         </div>
-      </footer>}
+      )}
     </div>
   );
 }
@@ -1728,7 +2393,10 @@ const DaftarItem = memo(function DaftarItem({
           );
         const lanjutKeToolBerikutnya = items[i + 1]?.k === "alat";
         return (
-          <div key={i} className="relative space-y-1 pb-2 pl-6 text-sm last:pb-0">
+          <div
+            key={i}
+            className="relative space-y-1 pb-2 pl-6 text-sm last:pb-0"
+          >
             {lanjutKeToolBerikutnya && (
               <span
                 aria-hidden="true"
