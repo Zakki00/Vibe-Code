@@ -47,12 +47,79 @@ type Item =
     };
 type Sesi = { id: string; judul: string; waktu: string };
 type Izin = { id: string; alat: string; input: Masukan };
+type StatusJadwal =
+  | "menunggu"
+  | "antre"
+  | "berjalan"
+  | "selesai"
+  | "gagal"
+  | "terlewat";
 type PekerjaanTerjadwal = {
   id: string;
   judul: string;
   deskripsi: string;
   tanggal: string;
   waktu: string;
+  // Diisi server:
+  projectDir?: string;
+  status?: StatusJadwal;
+  catatan?: string;
+  mulai?: number;
+  selesai?: number;
+};
+// Gaya per status. Mendatang = kuning-oranye, Berhasil = hijau, Gagal = merah.
+const LABEL_STATUS: Record<
+  StatusJadwal,
+  { teks: string; lencana: string; kartu: string; garis: string; kotak: string }
+> = {
+  menunggu: {
+    teks: "Mendatang",
+    lencana: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+    kartu:
+      "border-amber-400/25 bg-gradient-to-br from-amber-500/[0.09] to-neutral-950/60 hover:border-amber-400/45",
+    garis: "bg-amber-400",
+    kotak: "border-amber-400/30 bg-amber-400/[0.07] text-amber-100",
+  },
+  antre: {
+    teks: "Menunggu jendela",
+    lencana: "border-violet-400/40 bg-violet-400/10 text-violet-300",
+    kartu:
+      "border-violet-400/25 bg-gradient-to-br from-violet-500/[0.08] to-neutral-950/60 hover:border-violet-400/45",
+    garis: "bg-violet-400",
+    kotak: "border-violet-400/30 bg-violet-400/[0.07] text-violet-100",
+  },
+  berjalan: {
+    teks: "Berjalan",
+    lencana: "border-sky-400/40 bg-sky-400/10 text-sky-300",
+    kartu:
+      "border-sky-400/30 bg-gradient-to-br from-sky-500/[0.09] to-neutral-950/60 hover:border-sky-400/50",
+    garis: "bg-sky-400",
+    kotak: "border-sky-400/30 bg-sky-400/[0.07] text-sky-100",
+  },
+  selesai: {
+    teks: "Berhasil",
+    lencana: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300",
+    kartu:
+      "border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.09] to-neutral-950/60 hover:border-emerald-400/45",
+    garis: "bg-emerald-400",
+    kotak: "border-emerald-400/30 bg-emerald-400/[0.07] text-emerald-100",
+  },
+  gagal: {
+    teks: "Gagal",
+    lencana: "border-red-400/40 bg-red-400/10 text-red-300",
+    kartu:
+      "border-red-400/25 bg-gradient-to-br from-red-500/[0.09] to-neutral-950/60 hover:border-red-400/45",
+    garis: "bg-red-400",
+    kotak: "border-red-400/30 bg-red-400/[0.07] text-red-100",
+  },
+  terlewat: {
+    teks: "Terlewat",
+    lencana: "border-neutral-500/40 bg-neutral-500/10 text-neutral-300",
+    kartu:
+      "border-neutral-600/60 bg-gradient-to-br from-neutral-500/[0.06] to-neutral-950/60 hover:border-neutral-500",
+    garis: "bg-neutral-500",
+    kotak: "border-neutral-500/40 bg-neutral-500/[0.07] text-neutral-200",
+  },
 };
 type FormJadwal = {
   mode: "buat" | "edit" | "lihat";
@@ -546,6 +613,88 @@ const formatJadwal = (p: PekerjaanTerjadwal) => {
   return `${tanggal} · ${p.waktu}`;
 };
 
+const formatWaktu = (ms: number) => {
+  const d = new Date(ms);
+  const tanggal = d.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  return `${tanggal}, ${dua(d.getHours())}:${dua(d.getMinutes())}:${dua(d.getSeconds())}`;
+};
+
+const durasiTeks = (mulai: number, selesai: number) => {
+  const detik = Math.max(0, Math.round((selesai - mulai) / 1000));
+  const m = Math.floor(detik / 60);
+  const s = detik % 60;
+  return m > 0 ? `${m} menit ${s} detik` : `${s} detik`;
+};
+
+// Penjelasan singkat hasil sebuah pekerjaan, ditampilkan pada detail.
+function uraianHasil(
+  p: PekerjaanTerjadwal,
+): { judul: string; teks: string; rincian?: string } | null {
+  const catatan = (p.catatan ?? "").trim();
+  switch (p.status) {
+    case "selesai":
+      return {
+        judul: "Pekerjaan berhasil dikerjakan",
+        teks:
+          p.mulai && p.selesai
+            ? `Dimulai ${formatWaktu(p.mulai)} dan selesai ${formatWaktu(p.selesai)} (${durasiTeks(p.mulai, p.selesai)}).`
+            : "Pekerjaan telah selesai dikerjakan.",
+        rincian: catatan ? `Ringkasan jawaban asisten: ${catatan}` : undefined,
+      };
+    case "gagal":
+      return {
+        judul: "Pekerjaan gagal",
+        teks:
+          p.mulai && p.selesai
+            ? `Dimulai ${formatWaktu(p.mulai)} lalu berhenti ${formatWaktu(p.selesai)}.`
+            : "Pekerjaan tidak sempat dikerjakan.",
+        rincian: `Penyebab: ${catatan || "tidak tercatat."}`,
+      };
+    case "terlewat":
+      return {
+        judul: "Pekerjaan terlewat",
+        teks:
+          catatan ||
+          "Pekerjaan dilewati karena Vibe-App tidak aktif pada waktunya.",
+      };
+    case "berjalan":
+      return {
+        judul: "Sedang dikerjakan",
+        teks: p.mulai
+          ? `Dimulai ${formatWaktu(p.mulai)}.`
+          : "Asisten sedang mengerjakan pekerjaan ini.",
+      };
+    case "antre":
+      return {
+        judul: "Waktunya sudah tiba",
+        teks: "Menunggu jendela Vibe-App mengambil pekerjaan ini.",
+      };
+    default:
+      return null;
+  }
+}
+
+// Baris singkat hasil untuk kartu daftar.
+function hasilSingkat(p: PekerjaanTerjadwal): string | null {
+  const catatan = (p.catatan ?? "").trim();
+  if (p.status === "selesai") {
+    return p.mulai && p.selesai
+      ? `Selesai dalam ${durasiTeks(p.mulai, p.selesai)}`
+      : "Selesai dikerjakan";
+  }
+  if (p.status === "gagal")
+    return catatan ? `Gagal: ${catatan}` : "Gagal dikerjakan";
+  if (p.status === "terlewat") return "Dilewati karena Vibe-App tidak aktif";
+  if (p.status === "berjalan") return "Sedang dikerjakan asisten…";
+  if (p.status === "antre") return "Menunggu jendela Vibe-App";
+  return null;
+}
+
 const dua = (n: number) => String(n).padStart(2, "0");
 const tanggalLokal = (d: Date) =>
   `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`;
@@ -589,6 +738,8 @@ function PanelJadwal({
   onSimpan,
   onHapus,
   onTutup,
+  galat,
+  folderSaatIni,
 }: {
   daftar: PekerjaanTerjadwal[];
   form: FormJadwal | null;
@@ -596,12 +747,21 @@ function PanelJadwal({
   onSimpan: () => void;
   onHapus: (id: string) => void;
   onTutup: () => void;
+  galat: string | null;
+  folderSaatIni: string;
 }) {
-  const urut = [...daftar].sort((a, b) =>
-    `${a.tanggal}T${a.waktu}`.localeCompare(`${b.tanggal}T${b.waktu}`),
-  );
+  const aktif = (p: PekerjaanTerjadwal) =>
+    !p.status || ["menunggu", "antre", "berjalan"].includes(p.status);
+  const kunci = (p: PekerjaanTerjadwal) => `${p.tanggal}T${p.waktu}`;
+  const urut = [
+    ...daftar.filter(aktif).sort((a, b) => kunci(a).localeCompare(kunci(b))),
+    ...daftar
+      .filter((p) => !aktif(p))
+      .sort((a, b) => kunci(b).localeCompare(kunci(a))),
+  ];
   const formRef = useRef<HTMLElement>(null);
   const lihat = form?.mode === "lihat";
+  const hasil = form ? uraianHasil(form.pekerjaan) : null;
   const terkunci = form?.mode === "buat" || form?.mode === "edit";
   const idForm = form?.pekerjaan.id;
   const modeForm = form?.mode;
@@ -712,6 +872,9 @@ function PanelJadwal({
             className="relative ml-3 shrink-0 rounded-lg border border-neutral-700 px-3 py-2 text-sm text-neutral-300 transition-colors hover:border-neutral-500 hover:bg-neutral-700/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:bg-transparent"
           >
             Tutup
+            <kbd className="ml-2 hidden rounded border border-neutral-600 px-1.5 py-0.5 font-sans text-[10px] text-neutral-400 sm:inline">
+              Esc
+            </kbd>
           </button>
         </header>
 
@@ -722,7 +885,16 @@ function PanelJadwal({
               className="rounded-lg border border-orange-400/25 bg-orange-400/[0.07] px-3 py-2 text-sm text-orange-200"
             >
               Selesaikan atau batalkan isian di bawah dulu sebelum mengubah
-              daftar.
+              daftar. Tekan Esc untuk keluar tanpa menyimpan.
+            </p>
+          )}
+
+          {galat && !form && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-900/70 bg-red-950/40 px-3 py-2 text-sm text-red-200"
+            >
+              {galat}
             </p>
           )}
 
@@ -736,61 +908,115 @@ function PanelJadwal({
                 "space-y-3 transition-opacity " + (terkunci ? "opacity-70" : "")
               }
             >
-              {urut.map((p) => (
-                <li
-                  key={p.id}
-                  className={
-                    "flex flex-col gap-3 rounded-xl border bg-neutral-950/60 p-4 sm:flex-row sm:items-center sm:justify-between " +
-                    (form?.pekerjaan.id === p.id
-                      ? "border-orange-400/60"
-                      : "border-neutral-700")
-                  }
-                >
-                  <div className="min-w-0">
-                    <h2 className="truncate font-semibold text-neutral-100">
-                      {p.judul}
-                    </h2>
-                    <p className="mt-1 text-sm text-neutral-400">
-                      {formatJadwal(p)}
+              {urut.map((p) => {
+                const st = LABEL_STATUS[p.status ?? "menunggu"];
+                const ringkas = hasilSingkat(p);
+                const dapatEdit = (p.status ?? "menunggu") === "menunggu";
+                const dapatHapus = p.status !== "berjalan";
+                return (
+                  <li
+                    key={p.id}
+                    className={
+                      "group relative overflow-hidden rounded-xl border py-4 pl-5 pr-4 shadow-sm shadow-black/20 transition-colors " +
+                      st.kartu +
+                      (form?.pekerjaan.id === p.id
+                        ? " ring-1 ring-orange-400/70"
+                        : "")
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={"absolute inset-y-0 left-0 w-1 " + st.garis}
+                    />
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="truncate text-[15px] font-semibold text-neutral-50">
+                          {p.judul}
+                        </h2>
+                        <p className="mt-1 flex items-center gap-1.5 text-sm text-neutral-400">
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="h-3.5 w-3.5 shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                            <path d="M3 10h18M8 3v4M16 3v4" />
+                          </svg>
+                          {formatJadwal(p)}
+                        </p>
+                      </div>
+                      <span
+                        className={
+                          "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium " +
+                          st.lencana
+                        }
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={
+                            "h-1.5 w-1.5 rounded-full " +
+                            st.garis +
+                            (p.status === "berjalan" ? " animate-pulse" : "")
+                          }
+                        />
+                        {st.teks}
+                      </span>
+                    </div>
+                    <p
+                      className={
+                        "mt-2 line-clamp-2 text-sm " +
+                        (ringkas ? "text-neutral-300" : "text-neutral-500")
+                      }
+                    >
+                      {ringkas ?? p.deskripsi}
                     </p>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      disabled={terkunci}
-                      onClick={() => buka("lihat", p)}
-                      className={
-                        TOMBOL_ITEM +
-                        "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
-                      }
-                    >
-                      Lihat
-                    </button>
-                    <button
-                      type="button"
-                      disabled={terkunci}
-                      onClick={() => buka("edit", p)}
-                      className={
-                        TOMBOL_ITEM +
-                        "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
-                      }
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={terkunci}
-                      onClick={() => onHapus(p.id)}
-                      className={
-                        TOMBOL_ITEM +
-                        "border-red-900/80 text-red-300 hover:bg-red-950/60 focus-visible:ring-red-400 disabled:hover:bg-transparent"
-                      }
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    <div className="mt-3 flex justify-end gap-2 border-t border-white/5 pt-3">
+                      <button
+                        type="button"
+                        disabled={terkunci}
+                        onClick={() => buka("lihat", p)}
+                        className={
+                          TOMBOL_ITEM +
+                          "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
+                        }
+                      >
+                        Lihat
+                      </button>
+                      {dapatEdit && (
+                        <button
+                          type="button"
+                          disabled={terkunci}
+                          onClick={() => buka("edit", p)}
+                          className={
+                            TOMBOL_ITEM +
+                            "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
+                          }
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {dapatHapus && (
+                        <button
+                          type="button"
+                          disabled={terkunci}
+                          onClick={() => onHapus(p.id)}
+                          className={
+                            TOMBOL_ITEM +
+                            "border-red-900/80 text-red-300 hover:bg-red-950/60 focus-visible:ring-red-400 disabled:hover:bg-transparent"
+                          }
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
@@ -810,6 +1036,11 @@ function PanelJadwal({
           >
             Buat pekerjaan
           </button>
+          <p className="text-center text-xs text-neutral-500">
+            Hanya penjaga ringan yang berjalan. Vibe-App dan 9Router menyala
+            saat ada pekerjaan, lalu mati lagi; semuanya mati bila tidak ada
+            pekerjaan.
+          </p>
         </div>
       </section>
 
@@ -822,19 +1053,39 @@ function PanelJadwal({
           className="jadwal-naik overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
         >
           <header className="border-b border-neutral-700/80 px-5 py-4 sm:px-7">
-            <h2
-              id="schedule-form-title"
-              className="font-semibold text-neutral-100"
-            >
-              {form.mode === "buat"
-                ? "Buat pekerjaan"
-                : form.mode === "edit"
-                  ? "Edit pekerjaan"
-                  : "Detail pekerjaan"}
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="schedule-form-title"
+                className="font-semibold text-neutral-100"
+              >
+                {form.mode === "buat"
+                  ? "Buat pekerjaan"
+                  : form.mode === "edit"
+                    ? "Edit pekerjaan"
+                    : "Detail pekerjaan"}
+              </h2>
+              {lihat && (
+                <span
+                  className={
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium " +
+                    LABEL_STATUS[form.pekerjaan.status ?? "menunggu"].lencana
+                  }
+                >
+                  <span
+                    aria-hidden="true"
+                    className={
+                      "h-1.5 w-1.5 rounded-full " +
+                      LABEL_STATUS[form.pekerjaan.status ?? "menunggu"].garis
+                    }
+                  />
+                  {LABEL_STATUS[form.pekerjaan.status ?? "menunggu"].teks}
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-sm text-neutral-400">
-              Pekerjaan disimpan di perangkat ini; penjadwal background belum
-              aktif.
+              {lihat
+                ? `Dijadwalkan ${formatJadwal(form.pekerjaan)}`
+                : "Disimpan di komputer ini dan dijalankan otomatis oleh Vibe-App pada waktunya."}
             </p>
           </header>
           <form
@@ -844,6 +1095,21 @@ function PanelJadwal({
               onSimpan();
             }}
           >
+            {lihat && hasil && (
+              <div
+                role="status"
+                className={
+                  "rounded-xl border px-4 py-3 text-sm " +
+                  LABEL_STATUS[form.pekerjaan.status ?? "menunggu"].kotak
+                }
+              >
+                <p className="font-semibold">{hasil.judul}</p>
+                <p className="mt-1 opacity-90">{hasil.teks}</p>
+                {hasil.rincian && (
+                  <p className="mt-2 break-words opacity-80">{hasil.rincian}</p>
+                )}
+              </div>
+            )}
             <label className="block space-y-1.5 text-sm text-neutral-300">
               Judul pekerjaan
               <input
@@ -912,6 +1178,24 @@ function PanelJadwal({
                 sekarang.
               </p>
             )}
+            {galat && !lewat && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-900/70 bg-red-950/40 px-3 py-2 text-sm text-red-200"
+              >
+                {galat}
+              </p>
+            )}
+            {(form.mode === "buat"
+              ? folderSaatIni
+              : form.pekerjaan.projectDir) && (
+              <p className="break-all text-xs text-neutral-500">
+                Folder proyek:{" "}
+                {form.mode === "buat"
+                  ? folderSaatIni
+                  : form.pekerjaan.projectDir}
+              </p>
+            )}
             <footer className="flex flex-wrap justify-between gap-2 border-t border-neutral-800 pt-4">
               {form.mode === "buat" ? (
                 <button
@@ -971,6 +1255,10 @@ export default function App() {
   const [effort, setEffort] = useState(
     () => localStorage.getItem("vibe-effort") || "medium",
   );
+  const modelRef = useRef(model);
+  modelRef.current = model;
+  const effortRef = useRef(effort);
+  effortRef.current = effort;
   const [daftarModel, setDaftarModel] = useState<string[]>([]);
   const [pilihModel, setPilihModel] = useState<number | null>(null);
   const [idxSaran, setIdxSaran] = useState(0);
@@ -994,29 +1282,16 @@ export default function App() {
   izinkanSemuaRef.current = izinkanSemua;
   const [tampilanRouter, setTampilanRouter] = useState(false);
   const [tampilanJadwal, setTampilanJadwal] = useState(false);
+  // Daftar pekerjaan disimpan dan dijalankan oleh server (file di folder pengguna).
   const [pekerjaanTerjadwal, setPekerjaanTerjadwal] = useState<
     PekerjaanTerjadwal[]
-  >(() => {
-    try {
-      const data: unknown = JSON.parse(
-        localStorage.getItem("vibe-scheduled-jobs") || "[]",
-      );
-      return Array.isArray(data) ? (data as PekerjaanTerjadwal[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  >([]);
   const [formJadwal, setFormJadwal] = useState<FormJadwal | null>(null);
+  const [galatJadwal, setGalatJadwal] = useState<string | null>(null);
+  const formAktifRef = useRef(false);
+  formAktifRef.current = formJadwal !== null;
   const layarLebar = useLayarLebar(1200);
   const jadwalTerpasang = useTertunda(tampilanJadwal, 320);
-  const simpanDaftarJadwal = (next: PekerjaanTerjadwal[]) => {
-    setPekerjaanTerjadwal(next);
-    try {
-      localStorage.setItem("vibe-scheduled-jobs", JSON.stringify(next));
-    } catch {
-      /* penyimpanan browser penuh atau diblokir */
-    }
-  };
   const simpanFormJadwal = () => {
     if (!formJadwal || formJadwal.mode === "lihat") {
       setFormJadwal(null);
@@ -1029,20 +1304,35 @@ export default function App() {
     };
     if (!p.judul || !p.deskripsi || !p.tanggal || !p.waktu) return;
     if (sudahLewat(p.tanggal, p.waktu, new Date())) return;
-    simpanDaftarJadwal(
-      formJadwal.mode === "edit"
-        ? pekerjaanTerjadwal.map((x) => (x.id === p.id ? p : x))
-        : [...pekerjaanTerjadwal, p],
-    );
-    setFormJadwal(null);
+    if (!terhubung) {
+      setGalatJadwal(
+        "Belum tersambung ke server Vibe-App. Coba lagi sebentar.",
+      );
+      return;
+    }
+    setGalatJadwal(null);
+    // Formulir ditutup setelah server membalas (lihat command_result "jadwal_simpan").
+    kirimWs({
+      type: "command",
+      command: "jadwal_simpan",
+      arg: {
+        id: p.id,
+        judul: p.judul,
+        deskripsi: p.deskripsi,
+        tanggal: p.tanggal,
+        waktu: p.waktu,
+      },
+    });
   };
   const hapusJadwal = (id: string) => {
-    simpanDaftarJadwal(pekerjaanTerjadwal.filter((x) => x.id !== id));
+    setGalatJadwal(null);
+    kirimWs({ type: "command", command: "jadwal_hapus", arg: id });
     setFormJadwal((f) => (f && f.pekerjaan.id === id ? null : f));
   };
   const tutupJadwal = () => {
     setTampilanJadwal(false);
     setFormJadwal(null);
+    setGalatJadwal(null);
   };
   // Pengguna yang memilih mengurangi gerakan langsung melewati animasi pembuka.
   const [animasiAwalSelesai, setAnimasiAwalSelesai] = useState(
@@ -1054,6 +1344,28 @@ export default function App() {
     url: string;
     nama: string;
   } | null>(null);
+
+  // Esc keluar dari tampilan jadwal, termasuk saat formulir sedang diisi (isian yang belum disimpan dibuang).
+  // Jika ada lapisan lain yang lebih atas (menu, pemilih sesi/model, pratinjau gambar), Esc menutup itu lebih dulu.
+  useEffect(() => {
+    if (!tampilanJadwal) return;
+    const saatTekan = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (
+        editJudulSesi !== null ||
+        pilihSesi !== null ||
+        pilihModel !== null ||
+        viewerGambar !== null
+      )
+        return;
+      e.preventDefault();
+      setTampilanJadwal(false);
+      setFormJadwal(null);
+      setGalatJadwal(null);
+    };
+    window.addEventListener("keydown", saatTekan);
+    return () => window.removeEventListener("keydown", saatTekan);
+  }, [tampilanJadwal, editJudulSesi, pilihSesi, pilihModel, viewerGambar]);
   const izinkanSelaluRef = useRef<Set<string>>(new Set());
   const ws = useRef<WebSocket | null>(null);
   const bawah = useRef<HTMLDivElement>(null);
@@ -1128,6 +1440,14 @@ export default function App() {
           setProjectPath(m.project);
           setDaftarModel(m.models ?? []);
           setAplikasiSendiri(!!m.aplikasiSendiri);
+          // Izinkan Semua disimpan di server agar sama di semua jendela (alamat/profil browser berbeda tidak berbagi localStorage).
+          if (typeof m.izinkanSemua === "boolean") {
+            setIzinkanSemua(m.izinkanSemua);
+            izinkanSemuaRef.current = m.izinkanSemua;
+            localStorage.setItem("vibe-allow-all", String(m.izinkanSemua));
+          } else if (izinkanSemuaRef.current) {
+            kirimWs({ type: "pengaturan", izinkanSemua: true });
+          }
           setModel((lama) =>
             m.models?.length && !m.models.includes(lama) ? m.models[0] : lama,
           );
@@ -1218,6 +1538,36 @@ export default function App() {
           setIzin(null);
           mulaiResponsRef.current = 0;
         }
+        if (m.type === "jadwal_daftar") setPekerjaanTerjadwal(m.jobs ?? []);
+        if (m.type === "latar" && m.pesan) info(m.pesan);
+        if (m.type === "jadwal_mulai") {
+          // Pekerjaan jatuh tempo: ambil. Server menolak bila jendela ini sedang sibuk dan menawarkan lagi nanti.
+          kirimWs({
+            type: "jadwal_jalan",
+            id: m.job?.id,
+            model: modelRef.current,
+            effort: effortRef.current,
+          });
+        }
+        if (m.type === "jadwal_dimulai") {
+          mulaiResponsRef.current = Date.now();
+          setDetik(0);
+          setSibuk(true);
+          dekatBawah.current = true;
+          // Tampilkan chat agar jalannya pekerjaan terlihat, kecuali pengguna sedang mengisi formulir.
+          if (!formAktifRef.current) setTampilanJadwal(false);
+        }
+        if (m.type === "jadwal_selesai") {
+          const hasil = m.status === "selesai" ? "selesai" : "gagal";
+          info(
+            `Pekerjaan terjadwal "${m.judul}" ${hasil}.` +
+              (m.catatan && hasil === "gagal" ? `\n${m.catatan}` : ""),
+          );
+          if (m.tutupJendela)
+            info(
+              "Jendela ini dibuka otomatis untuk pekerjaan terjadwal dan akan ditutup oleh Vibe-App sebentar lagi. Proses latar belakang tetap berjalan.",
+            );
+        }
         if (m.type === "session_title") {
           // Update judul sesi aktif
           if (m.judul) setJudulSesiAktif(m.judul);
@@ -1230,6 +1580,14 @@ export default function App() {
                 ? `CLAUDE.md: ${d.baris} baris, ${d.kb} KB (dibaca otomatis oleh asisten)\n${d.path}`
                 : `Belum ada CLAUDE.md di folder ini.\nBuat file itu untuk menyimpan ingatan proyek: teknologi yang dipakai, aturan, dan keputusan penting.`,
             );
+          if (m.command === "jadwal_simpan") {
+            if (d.ok) {
+              setFormJadwal(null);
+              setGalatJadwal(null);
+            } else setGalatJadwal(d.galat ?? "Gagal menyimpan jadwal.");
+          }
+          if (m.command === "jadwal_hapus" && !d.ok)
+            setGalatJadwal(d.galat ?? "Gagal menghapus jadwal.");
           if (m.command === "project_current") info(`Folder proyek: ${d.path}`);
           if (m.command === "tools_list") {
             const daftar = (d.tools ?? [])
@@ -1663,6 +2021,7 @@ export default function App() {
                 setIzinkanSemua(aktif);
                 izinkanSemuaRef.current = aktif;
                 localStorage.setItem("vibe-allow-all", String(aktif));
+                kirimWs({ type: "pengaturan", izinkanSemua: aktif });
                 info(
                   aktif
                     ? "Mode Izinkan Semua aktif. Semua permintaan izin alat akan disetujui otomatis."
@@ -1964,6 +2323,8 @@ export default function App() {
                     onSimpan={simpanFormJadwal}
                     onHapus={hapusJadwal}
                     onTutup={tutupJadwal}
+                    galat={galatJadwal}
+                    folderSaatIni={projectPath}
                   />
                 </div>
               </main>
@@ -2312,6 +2673,8 @@ export default function App() {
                       onSimpan={simpanFormJadwal}
                       onHapus={hapusJadwal}
                       onTutup={tutupJadwal}
+                      galat={galatJadwal}
+                      folderSaatIni={projectPath}
                     />
                   </div>
                 )}

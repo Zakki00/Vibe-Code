@@ -3,6 +3,7 @@ import { spawn, exec, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import "./buka-jika-jalan.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = process.env.VIBE_PROJECT_DIR || process.cwd();

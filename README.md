@@ -39,7 +39,7 @@ Jawaban dikirim kembali secara bertahap (streaming), sehingga tampil sedikit dem
 
 ## Roadmap: pekerjaan terjadwal
 
-> **Status: antarmuka sedang dikerjakan; proses background belum diimplementasikan.**
+> **Status: antarmuka, penyimpanan jadwal di server, penjalanan pekerjaan, dan pengelola latar belakang Windows sudah ada dan perlu diuji di Windows. Kebijakan izin tanpa pengawasan dan jadwal berulang belum.**
 
 Tujuannya adalah menjalankan pekerjaan proyek pada waktu yang ditentukan pengguna, sambil menjaga Vibe-App dan 9Router tetap siap di background. Ketika jadwal tiba, jendela Vibe-App dibuka agar pekerjaan terlihat dan berjalan seperti penggunaan biasa. Setelah pekerjaan selesai, jendelanya ditutup kembali, tetapi proses background tetap aktif untuk jadwal berikutnya.
 
@@ -80,6 +80,44 @@ Tujuannya adalah menjalankan pekerjaan proyek pada waktu yang ditentukan penggun
 - Apakah background dimulai hanya setelah pengguna mengaktifkan opsi **Jalankan saat masuk Windows**?
 - Notifikasi apa yang diinginkan saat tugas dimulai, selesai, atau gagal?
 
+### Mode latar belakang (Windows)
+
+Agar komputer tidak terbebani, yang hidup terus hanyalah **penjaga jadwal** kecil (`latar.mjs`) yang membaca `~/.vibe-app/jadwal.json` setiap 10 detik. Vibe-App dan 9Router tidak menyala sepanjang hari:
+
+| Kondisi | Yang menyala |
+| --- | --- |
+| Tidak ada pekerjaan mendatang | Tidak ada (semuanya mati, penyalaan otomatis saat login dicabut) |
+| Ada pekerjaan, belum waktunya | Hanya penjaga |
+| 1 menit sebelum waktunya | Penjaga menyalakan 9Router dan server; server membuka jendela layar penuh dan mengerjakan pekerjaannya |
+| Pekerjaan selesai | Jendela ditutup. Bila masih ada pekerjaan nanti: server dan 9Router **ditidurkan** (penjaga tetap). Bila tidak ada lagi: semuanya mati |
+
+Penjaga menyala otomatis saat Anda **membuat pekerjaan terjadwal** (dan setiap login Windows selama masih ada pekerjaan mendatang). Server yang Anda nyalakan sendiri lewat `vibe-app` tidak ikut dimatikan, dan selama jendela Vibe-App Anda terbuka, tidak ada yang ditidurkan.
+
+```bash
+npm run build --prefix client     # jendela otomatis membuka http://localhost:3000, yang menyajikan client/dist
+node latar.mjs status             # lihat kondisi penjaga, server, 9Router, dan jumlah pekerjaan mendatang
+node latar.mjs buka               # buka tampilan Vibe-App (menyalakan server dan 9Router bila belum aktif)
+node latar.mjs tidur              # matikan server dan 9Router, penjaga tetap hidup
+node latar.mjs matikan            # lepas + hentikan semuanya
+node latar.mjs pasang | lepas     # nyalakan penjaga + daftar login Windows | batalkan pendaftaran
+```
+
+Proses latar belakang tidak mewarisi variabel yang Anda atur di jendela terminal. Tanpa `ANTHROPIC_BASE_URL`, permintaan asisten tidak lewat 9Router dan pekerjaan terjadwal gagal dengan galat seperti "There's an issue with the selected model (Vibe_Code)". Cara termudah: di terminal yang variabelnya sudah diatur (sesuai bagian Konfigurasi), jalankan sekali:
+
+```powershell
+node latar.mjs pasang
+```
+
+Perintah ini menyimpan `ANTHROPIC_BASE_URL` dan `ANTHROPIC_AUTH_TOKEN` ke `~/.vibe-app/env.json` (hanya di komputer ini, tidak pernah dihapus otomatis), dan server membacanya bila variabelnya belum diatur. Membuat pekerjaan dari sesi yang variabelnya sudah ada juga menyimpannya otomatis. Bila token berganti, jalankan `pasang` lagi dari terminal yang variabelnya baru. Cara lain: `setx ANTHROPIC_BASE_URL ...` dan `setx ANTHROPIC_AUTH_TOKEN ...` lalu login ulang.
+
+Catatan 9Router:
+
+- 9Router dinyalakan dengan `--tray --skip-update` (mode latar belakang resmi 9Router, sama dengan pilihan "Hide to Tray"), **bukan** perintah `9router` biasa, karena yang biasa menampilkan menu interaktif dan membuka terminal. Ikon 9Router muncul di tray selama menyala.
+- Lokasi `cli.js` 9Router dicari di `%APPDATA%\npm\node_modules\9router\cli.js`, lalu lewat `npm root -g`. Bila di tempat lain, atur variabel lingkungan `VIBE_9ROUTER_CLI` ke jalur `cli.js` tersebut.
+- Memilih "Hide to Tray" di menu 9Router mendaftarkan penyalaan otomatis 9Router sendiri saat Windows menyala. Bila Anda pernah memilihnya, nonaktifkan di Pengaturan Windows → Aplikasi → Aplikasi startup agar 9Router tidak menyala terus.
+
+Log ada di `~/.vibe-app/latar.log`. Aturan saat ini: jadwal yang terlewat (komputer mati atau tidur lebih dari 2 menit dari waktunya) dilewati, dan pekerjaan memakai pengaturan **Izinkan Semua** yang tersimpan di server, sehingga bila mati, pekerjaan menunggu persetujuan Anda di jendela.
+
 ### Penyimpanan sesi
 
 Vibe Code menyimpan metadata sesi dan riwayat tampilan di folder `.vibe` pada folder proyek aktif. Riwayat ini dipakai untuk menampilkan kembali pesan dan kartu alat; kelanjutan percakapan agen menggunakan ID sesi Claude Agent SDK. Lampiran yang diunggah disimpan di `.vibe/uploads`.
@@ -89,7 +127,7 @@ Fitur yang belum tersedia tidak dicantumkan sebagai fitur aktif. Contohnya, tomb
 ## Commands
 
 | Perintah | Fungsi |
-|---|---|
+| --- | --- |
 | `/help` | Menampilkan daftar perintah |
 | `/new` atau `/clear` | Memulai sesi baru; sesi lama tetap tersimpan |
 | `/effort [low\|medium\|high]` | Melihat atau mengganti tingkat effort |
@@ -103,7 +141,7 @@ Perintah tersedia melalui antarmuka chat; tidak semua perintah menerima argumen 
 ## Teknologi
 
 | Bagian | Pilihan |
-|---|---|
+| --- | --- |
 | Bahasa | TypeScript / JavaScript (Node.js) |
 | Backend | Node.js, Express, ws (WebSocket) |
 | Mesin agen | `@anthropic-ai/claude-agent-sdk` |
