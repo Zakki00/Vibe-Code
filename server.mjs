@@ -73,6 +73,9 @@ const MAKS_TEKS = 4000;
 const folderVibe = () => path.join(PROJECT_DIR, ".vibe");
 const fileSesi = () => path.join(folderVibe(), "sesi.json");
 const fileRiwayat = (id) => path.join(folderVibe(), "riwayat", `${id}.json`);
+// Riwayat sesi pekerjaan terjadwal disimpan terpisah dari sesi biasa: .vibe/jadwal-sesi/<id>.json
+const fileJadwalSesi = (dir, id) =>
+  path.join(dir, ".vibe", "jadwal-sesi", `${id}.json`);
 const idAman = (id) => typeof id === "string" && /^[\w-]{1,64}$/.test(id);
 
 async function bacaSesi() {
@@ -116,14 +119,31 @@ async function bacaRiwayat(id) {
   }
 }
 
-async function tulisRiwayat(id, items) {
+// Riwayat pekerjaan terjadwal disimpan di folder proyek tempat pekerjaan itu dijalankan.
+async function bacaRiwayatJadwal(job) {
+  if (!idAman(job?.sessionId) || typeof job.projectDir !== "string")
+    return null;
+  const kandidat = [
+    fileJadwalSesi(job.projectDir, job.sessionId),
+    // Pekerjaan lama (sebelum folder jadwal-sesi ada) tersimpan di folder riwayat biasa.
+    path.join(job.projectDir, ".vibe", "riwayat", `${job.sessionId}.json`),
+  ];
+  for (const file of kandidat) {
+    try {
+      const d = JSON.parse(await fs.readFile(file, "utf-8"));
+      return Array.isArray(d) ? d : [];
+    } catch {
+      // coba lokasi berikutnya
+    }
+  }
+  return null;
+}
+
+async function tulisRiwayat(id, items, jadwal = false) {
   if (!idAman(id)) return;
-  await fs.mkdir(path.join(folderVibe(), "riwayat"), { recursive: true });
-  await fs.writeFile(
-    fileRiwayat(id),
-    JSON.stringify(items.slice(-MAKS_ITEM)),
-    "utf-8",
-  );
+  const file = jadwal ? fileJadwalSesi(PROJECT_DIR, id) : fileRiwayat(id);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(items.slice(-MAKS_ITEM)), "utf-8");
 }
 
 // Memotong isi yang terlalu panjang (misalnya file besar) agar riwayat tetap ringan.
@@ -252,7 +272,8 @@ const wss = new WebSocketServer({
 // ---------- Pekerjaan terjadwal ----------
 // Jadwal disimpan per pengguna (bukan per proyek) agar tetap terbaca saat berjalan di background.
 // Saat jatuh tempo, pekerjaan dijalankan lewat jendela Vibe-App seperti penggunaan biasa,
-// sehingga izin alat mengikuti tombol "Izinkan Semua" di jendela tersebut.
+// tetapi sesi pekerjaan terjadwal punya izin sendiri: semua alat selalu diizinkan otomatis oleh server,
+// terpisah dari tombol "Izinkan Semua" di sesi biasa (lihat canUseTool di jalankanPertanyaan).
 const FILE_JADWAL = path.join(os.homedir(), ".vibe-app", "jadwal.json");
 
 const siarkan = (obj) => {
@@ -271,6 +292,7 @@ const ringkasJadwal = (j) => ({
   catatan: j.catatan ?? "",
   mulai: j.mulai,
   selesai: j.selesai,
+  adaRiwayat: !!j.sessionId,
 });
 
 // Pengaturan yang harus sama di semua jendela (alamat/profil browser berbeda tidak berbagi localStorage).
@@ -431,6 +453,12 @@ const penjadwal = new Penjadwal({
 });
 await penjadwal.muat();
 
+// Sesi pekerjaan terjadwal tidak boleh muncul di /resume dan tidak menjadi "sesi terakhir".
+// Sesi lama yang sudah terlanjur tercatat dikenali dari ID pekerjaan atau judul "Jadwal: ...".
+const sesiTerjadwal = (s) =>
+  /^Jadwal: /.test(s?.judul ?? "") ||
+  penjadwal.daftar().some((j) => j.sessionId && j.sessionId === s?.id);
+
 // ---------- Latar belakang otomatis ----------
 // Yang hidup terus hanya "penjaga" ringan (latar.mjs) selama masih ada pekerjaan mendatang.
 // Server dan 9Router dinyalakan penjaga menjelang waktu pekerjaan, lalu dimatikan lagi (tidur) setelah
@@ -535,7 +563,11 @@ wss.on("connection", (ws) => {
 
   async function muatSesiTerakhir(awalan = "") {
     const data = await bacaSesi();
-    const sesi = data.daftar.find((s) => s.id === data.terakhir);
+    let sesi = data.daftar.find((s) => s.id === data.terakhir);
+    if (sesi && sesiTerjadwal(sesi))
+      sesi = data.daftar
+        .filter((s) => !sesiTerjadwal(s))
+        .sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)))[0];
     if (sesi) {
       sessionId = sesi.id;
       judulSesi = sesi.judul;
@@ -626,18 +658,25 @@ wss.on("connection", (ws) => {
           permissionMode: "default",
           includePartialMessages: true,
           resume: sessionId ?? undefined,
+          // Sesi pekerjaan terjadwal selalu mengizinkan semua alat (tanpa menunggu klik),
+          // terlepas dari tombol "Izinkan Semua" di sesi biasa.
           canUseTool: (namaAlat, input) =>
-            new Promise((selesai) => {
-              const id = randomUUID();
-              menunggu.set(id, (izinkan) =>
-                selesai(
-                  izinkan
-                    ? { behavior: "allow", updatedInput: input }
-                    : { behavior: "deny", message: "Ditolak oleh pengguna." },
-                ),
-              );
-              kirim({ type: "izin", id, alat: namaAlat, input });
-            }),
+            jadwal
+              ? Promise.resolve({ behavior: "allow", updatedInput: input })
+              : new Promise((selesai) => {
+                  const id = randomUUID();
+                  menunggu.set(id, (izinkan) =>
+                    selesai(
+                      izinkan
+                        ? { behavior: "allow", updatedInput: input }
+                        : {
+                            behavior: "deny",
+                            message: "Ditolak oleh pengguna.",
+                          },
+                    ),
+                  );
+                  kirim({ type: "izin", id, alat: namaAlat, input });
+                }),
         },
       })) {
         if (msg.session_id) sessionId = msg.session_id;
@@ -734,8 +773,8 @@ wss.on("connection", (ws) => {
       }
       if (sessionId) {
         try {
-          await catatSesi(sessionId, judulSesi);
-          await tulisRiwayat(sessionId, riwayat);
+          if (!jadwal) await catatSesi(sessionId, judulSesi);
+          await tulisRiwayat(sessionId, riwayat, !!jadwal);
           // Kirim update judul sesi ke client
           kirim({ type: "session_title", judul: judulSesi });
         } catch (e) {
@@ -846,6 +885,7 @@ wss.on("connection", (ws) => {
         items: [{ k: "saya", teks: job.deskripsi }],
         pesan: `Menjalankan pekerjaan terjadwal: ${job.judul}`,
         judulSesi,
+        sesiJadwal: true,
       });
       kirim({ type: "jadwal_dimulai", id: job.id, judul: job.judul });
       await jalankanPertanyaan(
@@ -893,7 +933,10 @@ wss.on("connection", (ws) => {
         balas({ path: PROJECT_DIR });
       } else if (command === "session_list") {
         const d = await bacaSesi();
-        balas({ daftar: [...d.daftar].reverse(), aktif: sessionId });
+        balas({
+          daftar: d.daftar.filter((s) => !sesiTerjadwal(s)).reverse(),
+          aktif: sessionId,
+        });
       } else if (command === "session_resume") {
         if (sedangJalan) return balas({ success: false, sibuk: true });
         const d = await bacaSesi();
@@ -923,6 +966,22 @@ wss.on("connection", (ws) => {
           judulSesi: sesi.judul,
         });
         balas({ success: true });
+      } else if (command === "session_terakhir") {
+        // Keluar dari sesi pekerjaan terjadwal: kembali ke sesi biasa terakhir.
+        if (sedangJalan) return balas({ success: false, sibuk: true });
+        await muatSesiTerakhir();
+        balas({ success: true });
+      } else if (command === "jadwal_riwayat") {
+        const job = penjadwal.ambil(String(arg));
+        if (!job)
+          return balas({ ok: false, galat: "Pekerjaan tidak ditemukan." });
+        const items = await bacaRiwayatJadwal(job);
+        if (!items)
+          return balas({
+            ok: false,
+            galat: "Riwayat pekerjaan ini tidak ditemukan.",
+          });
+        balas({ ok: true, job: ringkasJadwal(job), items });
       } else if (command === "jadwal_simpan") {
         try {
           const hasil = await penjadwal.simpan(arg, PROJECT_DIR);
@@ -938,7 +997,20 @@ wss.on("connection", (ws) => {
         }
       } else if (command === "jadwal_hapus") {
         try {
-          balas(await penjadwal.hapus(String(arg)));
+          const job = penjadwal.ambil(String(arg));
+          const hasil = await penjadwal.hapus(String(arg));
+          if (hasil.ok && idAman(job?.sessionId) && job.projectDir)
+            for (const file of [
+              fileJadwalSesi(job.projectDir, job.sessionId),
+              path.join(
+                job.projectDir,
+                ".vibe",
+                "riwayat",
+                `${job.sessionId}.json`,
+              ),
+            ])
+              await fs.unlink(file).catch(() => {});
+          balas(hasil);
         } catch (e) {
           balas({ ok: false, galat: "Gagal menghapus jadwal: " + e.message });
         }

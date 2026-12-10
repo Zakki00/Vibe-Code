@@ -66,6 +66,7 @@ type PekerjaanTerjadwal = {
   catatan?: string;
   mulai?: number;
   selesai?: number;
+  adaRiwayat?: boolean; // ada riwayat percakapan yang bisa dilihat (pekerjaan selesai/gagal)
 };
 // Gaya per status. Mendatang = kuning-oranye, Berhasil = hijau, Gagal = merah.
 const LABEL_STATUS: Record<
@@ -737,6 +738,7 @@ function PanelJadwal({
   setForm,
   onSimpan,
   onHapus,
+  onRiwayat,
   onTutup,
   galat,
   folderSaatIni,
@@ -746,6 +748,7 @@ function PanelJadwal({
   setForm: (f: FormJadwal | null) => void;
   onSimpan: () => void;
   onHapus: (id: string) => void;
+  onRiwayat: (id: string) => void;
   onTutup: () => void;
   galat: string | null;
   folderSaatIni: string;
@@ -979,7 +982,12 @@ function PanelJadwal({
                       <button
                         type="button"
                         disabled={terkunci}
-                        onClick={() => buka("lihat", p)}
+                        onClick={() =>
+                          p.adaRiwayat &&
+                          (p.status === "selesai" || p.status === "gagal")
+                            ? onRiwayat(p.id)
+                            : buka("lihat", p)
+                        }
                         className={
                           TOMBOL_ITEM +
                           "border-neutral-600 text-neutral-200 hover:bg-neutral-800 focus-visible:ring-orange-400 disabled:hover:bg-transparent"
@@ -1282,6 +1290,13 @@ export default function App() {
   izinkanSemuaRef.current = izinkanSemua;
   const [tampilanRouter, setTampilanRouter] = useState(false);
   const [tampilanJadwal, setTampilanJadwal] = useState(false);
+  // Sesi pekerjaan terjadwal: izin selalu aktif (terpisah dari tombol di sesi biasa) dan kolom pesan disembunyikan.
+  const [sesiJadwal, setSesiJadwal] = useState(false);
+  // Riwayat pekerjaan yang sedang dilihat dari daftar jadwal (hanya tampilan; sesi aktif tidak berubah).
+  const [lihatRiwayat, setLihatRiwayat] = useState<{
+    job: PekerjaanTerjadwal;
+    items: Item[];
+  } | null>(null);
   // Daftar pekerjaan disimpan dan dijalankan oleh server (file di folder pengguna).
   const [pekerjaanTerjadwal, setPekerjaanTerjadwal] = useState<
     PekerjaanTerjadwal[]
@@ -1291,6 +1306,8 @@ export default function App() {
   const formAktifRef = useRef(false);
   formAktifRef.current = formJadwal !== null;
   const layarLebar = useLayarLebar(1200);
+  const layarLebarRef = useRef(layarLebar);
+  layarLebarRef.current = layarLebar;
   const jadwalTerpasang = useTertunda(tampilanJadwal, 320);
   const simpanFormJadwal = () => {
     if (!formJadwal || formJadwal.mode === "lihat") {
@@ -1323,6 +1340,16 @@ export default function App() {
         waktu: p.waktu,
       },
     });
+  };
+  const lihatRiwayatJadwal = (id: string) => {
+    setGalatJadwal(null);
+    kirimWs({ type: "command", command: "jadwal_riwayat", arg: id });
+  };
+  // Tombol di bilah bawah: tutup riwayat yang dilihat, atau keluar dari sesi jadwal ke sesi biasa terakhir.
+  const keluarSesiJadwal = () => {
+    if (lihatRiwayat) setLihatRiwayat(null);
+    else if (sesiJadwal)
+      kirimWs({ type: "command", command: "session_terakhir" });
   };
   const hapusJadwal = (id: string) => {
     setGalatJadwal(null);
@@ -1459,6 +1486,8 @@ export default function App() {
         if (m.type === "riwayat") {
           // Dikirim server saat tersambung, ganti proyek, atau melanjutkan sesi.
           const dipulihkan = pulihkan(m.items ?? []);
+          setSesiJadwal(!!m.sesiJadwal);
+          setLihatRiwayat(null);
           setItems(
             m.pesan
               ? [...dipulihkan, { k: "info", teks: m.pesan }]
@@ -1550,6 +1579,8 @@ export default function App() {
           });
         }
         if (m.type === "jadwal_dimulai") {
+          setSesiJadwal(true);
+          setLihatRiwayat(null);
           mulaiResponsRef.current = Date.now();
           setDetik(0);
           setSibuk(true);
@@ -1585,6 +1616,17 @@ export default function App() {
               setFormJadwal(null);
               setGalatJadwal(null);
             } else setGalatJadwal(d.galat ?? "Gagal menyimpan jadwal.");
+          }
+          if (m.command === "jadwal_riwayat") {
+            if (d.ok) {
+              setLihatRiwayat({
+                job: d.job,
+                items: pulihkan(d.items ?? []),
+              });
+              dekatBawah.current = false;
+              // Layar sempit: panel menutupi chat, jadi ditutup agar riwayat terlihat.
+              if (!layarLebarRef.current) setTampilanJadwal(false);
+            } else setGalatJadwal(d.galat ?? "Gagal membuka riwayat.");
           }
           if (m.command === "jadwal_hapus" && !d.ok)
             setGalatJadwal(d.galat ?? "Gagal menghapus jadwal.");
@@ -1676,6 +1718,7 @@ export default function App() {
     el.style.height = Math.min(el.scrollHeight, MAKS_TINGGI_INPUT) + "px";
   }, [input]);
 
+  const itemsTampil = lihatRiwayat ? lihatRiwayat.items : items;
   const terakhir = items[items.length - 1];
   let label = "";
   if (sibuk) {
@@ -2017,6 +2060,12 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                if (sesiJadwal) {
+                  info(
+                    "Sesi pekerjaan terjadwal selalu mengizinkan semua tindakan. Pengaturan Izinkan Semua di sesi biasa tidak berubah.",
+                  );
+                  return;
+                }
                 const aktif = !izinkanSemua;
                 setIzinkanSemua(aktif);
                 izinkanSemuaRef.current = aktif;
@@ -2028,20 +2077,22 @@ export default function App() {
                     : "Mode Izinkan Semua nonaktif. Permintaan izin alat akan ditanyakan lagi.",
                 );
               }}
-              aria-pressed={izinkanSemua}
+              aria-pressed={izinkanSemua || sesiJadwal}
               title={
-                izinkanSemua
-                  ? "Izinkan Semua aktif — klik untuk menonaktifkan"
-                  : "Klik untuk mengizinkan semua tindakan alat tanpa konfirmasi"
+                sesiJadwal
+                  ? "Sesi pekerjaan terjadwal selalu mengizinkan semua tindakan"
+                  : izinkanSemua
+                    ? "Izinkan Semua aktif — klik untuk menonaktifkan"
+                    : "Klik untuk mengizinkan semua tindakan alat tanpa konfirmasi"
               }
               className={
                 "app-permission-toggle relative isolate flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 sm:text-base " +
-                (izinkanSemua
+                (izinkanSemua || sesiJadwal
                   ? "text-orange-200 hover:bg-orange-500/10"
                   : "text-neutral-100 hover:bg-neutral-800")
               }
             >
-              <BorderIzin aktif={izinkanSemua} />
+              <BorderIzin aktif={izinkanSemua || sesiJadwal} />
               <RobotPixel ukuran={26} sibuk={sibuk} />
               Claude Code
             </button>
@@ -2211,14 +2262,14 @@ export default function App() {
                     terhubung={terhubung}
                     onSelesai={() => setAnimasiAwalSelesai(true)}
                   />
-                ) : items.length === 0 ? (
+                ) : itemsTampil.length === 0 ? (
                   <div className="pt-16 text-center text-neutral-500">
                     Tanyakan sesuatu tentang proyek Anda, atau ketik / untuk
                     melihat perintah.
                   </div>
                 ) : null}
                 <DaftarItem
-                  items={items}
+                  items={itemsTampil}
                   expanded={expandedMessages}
                   onToggle={onToggleStabil}
                   onEdit={onEditStabil}
@@ -2322,6 +2373,7 @@ export default function App() {
                     setForm={setFormJadwal}
                     onSimpan={simpanFormJadwal}
                     onHapus={hapusJadwal}
+                    onRiwayat={lihatRiwayatJadwal}
                     onTutup={tutupJadwal}
                     galat={galatJadwal}
                     folderSaatIni={projectPath}
@@ -2358,7 +2410,52 @@ export default function App() {
               </div>
             )}
 
-            {!tampilanRouter && (
+            {!tampilanRouter && (sesiJadwal || lihatRiwayat) && (
+              <footer className="border-t border-neutral-800 p-3">
+                <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl bg-neutral-800 px-4 py-2.5 text-sm text-neutral-300">
+                  <span className="min-w-0 truncate">
+                    {lihatRiwayat
+                      ? `Riwayat pekerjaan: ${lihatRiwayat.job.judul}`
+                      : sibuk
+                        ? "Pekerjaan terjadwal sedang berjalan"
+                        : "Sesi pekerjaan terjadwal"}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormJadwal(null);
+                        setTampilanJadwal(true);
+                      }}
+                      className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-700"
+                    >
+                      Daftar jadwal
+                    </button>
+                    {sibuk && !lihatRiwayat ? (
+                      <button
+                        type="button"
+                        onClick={berhenti}
+                        className="rounded-lg border border-red-900/80 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60"
+                      >
+                        Berhenti
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={keluarSesiJadwal}
+                        className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs text-white hover:bg-orange-500"
+                      >
+                        {lihatRiwayat
+                          ? "Tutup riwayat"
+                          : "Kembali ke sesi biasa"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </footer>
+            )}
+
+            {!tampilanRouter && !sesiJadwal && !lihatRiwayat && (
               <footer className="relative border-t border-neutral-800 p-3">
                 {pilihModel !== null && (
                   <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
@@ -2672,6 +2769,7 @@ export default function App() {
                       setForm={setFormJadwal}
                       onSimpan={simpanFormJadwal}
                       onHapus={hapusJadwal}
+                      onRiwayat={lihatRiwayatJadwal}
                       onTutup={tutupJadwal}
                       galat={galatJadwal}
                       folderSaatIni={projectPath}

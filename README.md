@@ -116,7 +116,14 @@ Catatan 9Router:
 - Lokasi `cli.js` 9Router dicari di `%APPDATA%\npm\node_modules\9router\cli.js`, lalu lewat `npm root -g`. Bila di tempat lain, atur variabel lingkungan `VIBE_9ROUTER_CLI` ke jalur `cli.js` tersebut.
 - Memilih "Hide to Tray" di menu 9Router mendaftarkan penyalaan otomatis 9Router sendiri saat Windows menyala. Bila Anda pernah memilihnya, nonaktifkan di Pengaturan Windows → Aplikasi → Aplikasi startup agar 9Router tidak menyala terus.
 
-Log ada di `~/.vibe-app/latar.log`. Aturan saat ini: jadwal yang terlewat (komputer mati atau tidur lebih dari 2 menit dari waktunya) dilewati, dan pekerjaan memakai pengaturan **Izinkan Semua** yang tersimpan di server, sehingga bila mati, pekerjaan menunggu persetujuan Anda di jendela.
+Log ada di `~/.vibe-app/latar.log`. Aturan saat ini: jadwal yang terlewat (komputer mati atau tidur lebih dari 2 menit dari waktunya) dilewati, dan pekerjaan terjadwal selalu berjalan dengan semua izin alat aktif otomatis. Izin ini milik sesi jadwal sendiri dan terpisah dari tombol **Izinkan Semua** (logo Claude Code) di sesi biasa, jadi tidak ikut berubah bila tombol itu mati.
+
+### Sesi pekerjaan terjadwal
+
+- Tombol **Izinkan Semua** di sesi biasa tidak memengaruhi pekerjaan terjadwal, dan pekerjaan terjadwal tidak mengubah tombol itu. Selama sesi jadwal tampil, tombolnya terlihat aktif dan tidak bisa dimatikan; setelah kembali ke sesi biasa, tombolnya kembali seperti semula.
+- Kolom pesan disembunyikan di sesi jadwal. Sebagai gantinya ada bilah dengan tombol **Berhenti** (saat berjalan), **Daftar jadwal**, dan **Kembali ke sesi biasa**.
+- Pada pekerjaan yang sudah berhasil atau gagal, tombol **Lihat** menampilkan riwayat percakapan pekerjaan itu di area chat. **Tutup riwayat** mengembalikan tampilan semula.
+- Sesi pekerjaan terjadwal tidak muncul di daftar `/resume` dan tidak dianggap sebagai sesi terakhir. Riwayatnya disimpan terpisah di `.vibe/jadwal-sesi/` pada proyek terkait (bukan di `.vibe/riwayat/` milik sesi biasa) dan ikut terhapus saat pekerjaannya dihapus. Riwayat pekerjaan lama yang sudah ada di `.vibe/riwayat/` tetap bisa dilihat.
 
 ### Penyimpanan sesi
 
