@@ -1599,7 +1599,7 @@ export default function App() {
             if (akhir?.k === "ai")
               return [
                 ...p.slice(0, -1),
-                { k: "ai", teks: akhir.teks + m.text, durasiDetik: undefined },
+                { ...akhir, teks: akhir.teks + m.text, durasiDetik: undefined },
               ];
             return [...p, { k: "ai", teks: m.text }];
           });

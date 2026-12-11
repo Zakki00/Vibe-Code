@@ -631,6 +631,7 @@ wss.on("connection", (ws) => {
     const ac = acAwal ?? new AbortController();
     sedangJalan = ac;
     let hasil = { status: "selesai", catatan: "" };
+    const mulaiRespons = Date.now();
     const teks = prompt.trim() || "Tolong lihat lampiran ini.";
     if (!sessionId && !jadwal)
       judulSesi = teks.replace(/\s+/g, " ").slice(0, 60);
@@ -774,6 +775,13 @@ wss.on("connection", (ws) => {
       if (sessionId) {
         try {
           if (!jadwal) await catatSesi(sessionId, judulSesi);
+          const indeksJawaban = riwayat.findLastIndex((item) => item.k === "ai");
+          if (indeksJawaban >= 0) {
+            riwayat[indeksJawaban] = {
+              ...riwayat[indeksJawaban],
+              durasiDetik: Math.floor((Date.now() - mulaiRespons) / 1000),
+            };
+          }
           await tulisRiwayat(sessionId, riwayat, !!jadwal);
           // Kirim update judul sesi ke client
           kirim({ type: "session_title", judul: judulSesi });
