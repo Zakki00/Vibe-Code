@@ -82,7 +82,7 @@ Tujuannya adalah menjalankan pekerjaan proyek pada waktu yang ditentukan penggun
 
 ### Mode latar belakang (Windows)
 
-Agar komputer tidak terbebani, yang hidup terus hanyalah **penjaga jadwal** kecil (`latar.mjs`) yang membaca `~/.vibe-app/jadwal.json` setiap 10 detik. Vibe-App dan 9Router tidak menyala sepanjang hari:
+Agar komputer tidak terbebani, yang hidup terus hanyalah **penjaga jadwal** kecil (`latar.mjs`) yang membaca registry proyek di `~/.vibe-app/proyek-jadwal.json`, lalu memeriksa `.vibe/jadwal.json` di setiap proyek terdaftar setiap 10 detik. Daftar pada antarmuka hanya menampilkan proyek aktif. Pekerjaan yang jatuh tempo dari beberapa proyek masuk antrean global dan dijalankan satu per satu; antrean bertahan sampai 24 jam agar pekerjaan berikutnya tidak gagal hanya karena pekerjaan sebelumnya sedang berjalan. Vibe-App dan 9Router tidak menyala sepanjang hari:
 
 | Kondisi | Yang menyala |
 | --- | --- |

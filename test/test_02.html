@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Uji Coba — Test 02</title>
+  <style>
+    :root { color-scheme: light; --ink: #1d2835; --muted: #667085; --accent: #2563eb; --line: #e5eaf1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f4f7fb; color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { width: min(100%, 520px); padding: 36px; background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 16px 45px #182b4912; }
+    .tag { display: inline-block; padding: 5px 11px; border-radius: 999px; background: #eff6ff; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    h1 { margin: 16px 0 8px; font-size: clamp(28px, 6vw, 38px); line-height: 1.15; }
+    p { margin: 0; color: var(--muted); }
+    .actions { display: flex; gap: 12px; align-items: center; margin-top: 26px; }
+    button { border: 0; border-radius: 10px; padding: 11px 16px; background: var(--accent); color: white; font: inherit; font-weight: 650; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
+    #status { font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="tag">Halaman Uji Coba</span>
+    <h1>Test 02</h1>
+    <p>Ini adalah halaman HTML sederhana untuk uji coba.</p>
+    <div class="actions">
+      <button id="testButton" type="button">Jalankan tes</button>
+      <span id="status" role="status" aria-live="polite">Belum dijalankan</span>
+    </div>
+  </main>
+  <script>
+    document.getElementById('testButton').addEventListener('click', () => {
+      document.getElementById('status').textContent = 'Tes berhasil dijalankan!';
+    });
+  </script>
+</body>
+</html>

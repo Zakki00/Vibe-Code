@@ -25,11 +25,14 @@ const SKRIP = fileURLToPath(import.meta.url);
 const APP_DIR = path.dirname(SKRIP);
 const FOLDER = path.join(os.homedir(), ".vibe-app");
 const LOG = path.join(FOLDER, "latar.log");
-const FILE_JADWAL = path.join(FOLDER, "jadwal.json");
+const FILE_JADWAL_LEGACY = path.join(FOLDER, "jadwal.json");
+const FILE_REGISTRY_JADWAL = path.join(FOLDER, "proyek-jadwal.json");
 const PORT_SERVER = 3000;
 const PORT_ROUTER = Number(process.env.VIBE_PORT_ROUTER) || 20128;
 const PORT_KUNCI = 39731; // hanya satu penjaga boleh memegang port ini
 const SIAGA_MS = Number(process.env.VIBE_SIAGA_MS) || 60_000; // dinyalakan sekian lama sebelum jadwal
+const BATAS_ANTRE_MS = 24 * 60 * 60 * 1000; // antrean tetap hidup untuk job berikutnya setelah job lama
+const TOLERANSI_LEWAT_MS = 2 * 60 * 1000;
 const SEPI_MS = Number(process.env.VIBE_SEPI_MS) || 120_000; // tanpa pekerjaan selama ini = penjaga berhenti
 const TIK_MS = Number(process.env.VIBE_TIK_LATAR_MS) || 10_000;
 const NAMA_RUN = "VibeAppLatar";
@@ -64,17 +67,71 @@ const portAktif = (port) =>
 const filePid = (nama) => path.join(FOLDER, `${nama}.pid`);
 
 function bacaJadwal() {
+  const files = [];
   try {
-    const d = JSON.parse(fs.readFileSync(FILE_JADWAL, "utf-8"));
-    return Array.isArray(d.jobs)
-      ? d.jobs.filter(
-          (j) =>
-            j && typeof j.tanggal === "string" && typeof j.waktu === "string",
-        )
-      : [];
-  } catch {
-    return [];
+    const registry = JSON.parse(fs.readFileSync(FILE_REGISTRY_JADWAL, "utf-8"));
+    if (Array.isArray(registry.projects))
+      for (const project of registry.projects) {
+        if (typeof project !== "string") continue;
+        const abs = path.resolve(project);
+        files.push(path.join(abs, ".vibe", "jadwal.json"));
+      }
+  } catch {}
+  files.push(FILE_JADWAL_LEGACY);
+  const jobs = [];
+  const ids = new Set();
+  for (const file of new Set(files)) {
+    try {
+      const d = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (Array.isArray(d.jobs))
+        for (const j of d.jobs)
+          if (j && typeof j.tanggal === "string" && typeof j.waktu === "string" && typeof j.projectDir === "string" && !ids.has(`${path.resolve(j.projectDir)}:${j.id}`)) {
+            ids.add(`${path.resolve(j.projectDir)}:${j.id}`);
+            jobs.push(j);
+          }
+    } catch {}
   }
+  return jobs;
+}
+
+function tandaiAntrean() {
+  const now = Date.now();
+  const jobs = bacaJadwal();
+  for (const project of new Set(jobs.map((j) => path.resolve(j.projectDir)))) {
+    const file = path.join(project, ".vibe", "jadwal.json");
+    try {
+      const data = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (!Array.isArray(data.jobs)) continue;
+      let changed = false;
+      for (const job of data.jobs) {
+        if (!job || job.status !== "menunggu") continue;
+        const due = waktuJalan(job);
+        if (now < due) continue;
+        if (now - due > TOLERANSI_LEWAT_MS) {
+          job.status = "terlewat";
+          job.catatan = "Dilewati: Vibe-App tidak aktif pada waktu yang dijadwalkan.";
+          job.selesai = now;
+        } else {
+          job.status = "antre";
+          job.antreSejak = now;
+        }
+        changed = true;
+      }
+      if (changed) {
+        const tmp = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf-8");
+        fs.renameSync(tmp, file);
+      }
+    } catch (e) { catat(`Tidak bisa memperbarui jadwal ${project}: ${e.message}`); }
+  }
+}
+
+function projectDue() {
+  tandaiAntrean();
+  const now = Date.now();
+  return bacaJadwal()
+    .filter((j) => AKTIF.includes(j.status) && (j.status === "antre" || j.status === "berjalan" || now >= waktuJalan(j) - SIAGA_MS))
+    .sort((a, b) => (a.status === "antre" ? 0 : 1) - (b.status === "antre" ? 0 : 1) || waktuJalan(a) - waktuJalan(b))[0]?.projectDir;
 }
 
 // ---------- menyalakan dan mematikan proses ----------
@@ -146,8 +203,13 @@ function nyalakanRouter() {
   ]);
 }
 
-const nyalakanServer = () =>
-  nyalakan("server", process.execPath, [path.join(APP_DIR, "server.mjs")]);
+const nyalakanServer = () => {
+  const projectDir = projectDue();
+  if (!projectDir) return;
+  nyalakan("server", process.execPath, [path.join(APP_DIR, "server.mjs")], {
+    env: { ...process.env, VIBE_PROJECT_DIR: projectDir, VIBE_JADWAL_LATAR: "1" },
+  });
+};
 
 function matikan(pid) {
   if (WINDOWS)
@@ -234,8 +296,14 @@ function jalan() {
 
     const periksa = async () => {
       const sekarang = Date.now();
+      tandaiAntrean();
       const aktif = bacaJadwal().filter((j) => AKTIF.includes(j.status));
-      const perlu = aktif.some((j) => sekarang >= waktuJalan(j) - SIAGA_MS);
+      const perlu = aktif.some(
+        (j) =>
+          j.status === "berjalan" ||
+          (j.status === "antre" && sekarang - (j.antreSejak ?? sekarang) <= BATAS_ANTRE_MS) ||
+          (j.status === "menunggu" && sekarang >= waktuJalan(j) - SIAGA_MS),
+      );
       if (perlu) {
         sepiSejak = null;
         await pastikan("router", PORT_ROUTER, nyalakanRouter);

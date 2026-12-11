@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import net from "node:net";
-import { Penjadwal, waktuJalan } from "./scheduler.mjs";
+import { Penjadwal, waktuJalan, TOLERANSI_MS } from "./scheduler.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 let PROJECT_DIR = process.env.VIBE_PROJECT_DIR || process.cwd();
@@ -18,6 +18,7 @@ const EFFORT = "medium"; // low, medium, high
 
 const PORT = 3000;
 const HOST = "127.0.0.1";
+const MODE_JADWAL_LATAR = process.env.VIBE_JADWAL_LATAR === "1";
 const MODEL_DEFAULT = "Vibe_Code";
 // Sesuaikan dengan nama combo/model yang ada di dashboard 9Router Anda.
 const DAFTAR_MODEL = [
@@ -241,9 +242,28 @@ async function gantiProject(jalur) {
     const abs = path.resolve(String(jalur || ""));
     const st = await fs.stat(abs);
     if (!st.isDirectory()) return false;
+    await migrasiJadwalLama(abs);
+    await catatProjectJadwal(abs);
     PROJECT_DIR = abs;
+    await penjadwal.gantiFile(path.join(PROJECT_DIR, ".vibe", "jadwal.json"));
     return true;
   } catch {
+    return false;
+  }
+}
+
+async function pindahProjectUntukJadwal(jalur) {
+  const abs = path.resolve(String(jalur || ""));
+  try {
+    const st = await fs.stat(abs);
+    if (!st.isDirectory()) return false;
+    await migrasiJadwalLama(abs);
+    await catatProjectJadwal(abs);
+    PROJECT_DIR = abs;
+    await penjadwal.gantiFile(path.join(abs, ".vibe", "jadwal.json"));
+    return true;
+  } catch (error) {
+    console.error(`Tidak bisa memuat proyek jadwal ${abs}:`, error.message);
     return false;
   }
 }
@@ -270,11 +290,138 @@ const wss = new WebSocketServer({
 });
 
 // ---------- Pekerjaan terjadwal ----------
-// Jadwal disimpan per pengguna (bukan per proyek) agar tetap terbaca saat berjalan di background.
+// Daftar jadwal berada di folder .vibe tiap proyek; guardian memakai registry path pengguna untuk menemukannya.
 // Saat jatuh tempo, pekerjaan dijalankan lewat jendela Vibe-App seperti penggunaan biasa,
 // tetapi sesi pekerjaan terjadwal punya izin sendiri: semua alat selalu diizinkan otomatis oleh server,
 // terpisah dari tombol "Izinkan Semua" di sesi biasa (lihat canUseTool di jalankanPertanyaan).
-const FILE_JADWAL = path.join(os.homedir(), ".vibe-app", "jadwal.json");
+const FILE_JADWAL = (dir = PROJECT_DIR) => path.join(dir, ".vibe", "jadwal.json");
+const FILE_REGISTRY_JADWAL = path.join(os.homedir(), ".vibe-app", "proyek-jadwal.json");
+let daftarProyekJadwal = [];
+let registriAntre = Promise.resolve();
+let antreanGlobalBerjalan = false;
+let adaPermintaanAsistenBerjalan = false;
+
+async function bacaRegistryJadwal() {
+  try {
+    const data = JSON.parse(await fs.readFile(FILE_REGISTRY_JADWAL, "utf-8"));
+    return Array.isArray(data.projects) ? [...new Set(data.projects.filter((p) => typeof p === "string").map((p) => path.resolve(p)))] : [];
+  } catch { return []; }
+}
+
+function tulisRegistryJadwal() {
+  const tulis = async () => {
+    await fs.mkdir(path.dirname(FILE_REGISTRY_JADWAL), { recursive: true });
+    await fs.writeFile(FILE_REGISTRY_JADWAL, JSON.stringify({ versi: 1, projects: daftarProyekJadwal }, null, 2), "utf-8");
+  };
+  registriAntre = registriAntre.then(tulis, tulis);
+  return registriAntre;
+}
+
+async function perbaruiRegistryProject(dir) {
+  const abs = path.resolve(dir);
+  if (!daftarProyekJadwal.includes(abs)) {
+    daftarProyekJadwal.push(abs);
+    await tulisRegistryJadwal();
+  }
+}
+
+async function bacaJobsProject(dir) {
+  try {
+    const data = JSON.parse(await fs.readFile(FILE_JADWAL(dir), "utf-8"));
+    return Array.isArray(data.jobs) ? data.jobs.filter((j) => j && j.projectDir && path.resolve(j.projectDir) === path.resolve(dir)) : [];
+  } catch { return []; }
+}
+
+async function bacaSemuaJadwal() {
+  return (await Promise.all(daftarProyekJadwal.map(bacaJobsProject))).flat();
+}
+
+async function antrekanSemuaProyek() {
+  const now = Date.now();
+  for (const dir of daftarProyekJadwal) {
+    const file = FILE_JADWAL(dir);
+    let data;
+    try { data = JSON.parse(await fs.readFile(file, "utf-8")); } catch { continue; }
+    if (!Array.isArray(data.jobs)) continue;
+    let changed = false;
+    for (const job of data.jobs) {
+      if (!job || job.status !== "menunggu" || !job.projectDir || path.resolve(job.projectDir) !== dir) continue;
+      const due = waktuJalan(job);
+      if (now < due) continue;
+      if (now - due > TOLERANSI_MS) {
+        job.status = "terlewat";
+        job.catatan = "Dilewati: Vibe-App tidak aktif pada waktu yang dijadwalkan.";
+        job.selesai = now;
+      } else {
+        job.status = "antre";
+        job.antreSejak = now;
+      }
+      changed = true;
+    }
+    if (changed) {
+      const tmp = `${file}.${process.pid}.tmp`;
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(tmp, JSON.stringify({ ...data, versi: 1 }, null, 2), "utf-8");
+      await fs.rename(tmp, file);
+    }
+  }
+}
+
+async function sinkronJadwalGlobal() {
+  await antrekanSemuaProyek();
+  if (antreanGlobalBerjalan) return;
+  antreanGlobalBerjalan = true;
+  try {
+    const allJobs = await bacaSemuaJadwal();
+    const inProgress = allJobs.find((j) => j.status === "berjalan");
+    if (inProgress || adaPermintaanAsistenBerjalan) return;
+    const jobs = allJobs.filter((j) => j.status === "antre")
+      .sort((a, b) => waktuJalan(a) - waktuJalan(b) || String(a.dibuat).localeCompare(String(b.dibuat)));
+    const job = jobs[0];
+    if (!job) return;
+    const now = Date.now();
+    if (now - (job.antreSejak ?? now) > 24 * 60 * 60 * 1000) return;
+    if (path.resolve(job.projectDir) !== path.resolve(PROJECT_DIR)) {
+      if (wss.clients.size) return; // Jangan alihkan konteks sesi pengguna yang sedang terbuka.
+      if (!(await pindahProjectUntukJadwal(job.projectDir))) return;
+    }
+    if (wss.clients.size === 0) bukaJendelaJadwal();
+    const ws = [...wss.clients].find((client) => client.readyState === 1);
+    if (ws) ws.send(JSON.stringify({ type: "jadwal_mulai", job: { id: job.id } }));
+  } finally {
+    antreanGlobalBerjalan = false;
+  }
+}
+
+setInterval(() => sinkronJadwalGlobal().catch((e) => console.error("Sinkron jadwal:", e.message)), 3000).unref();
+daftarProyekJadwal = await bacaRegistryJadwal();
+
+async function catatProjectJadwal(dir) {
+  try { await perbaruiRegistryProject(dir); }
+  catch (e) { console.warn("Gagal memperbarui registry proyek jadwal:", e.message); }
+}
+
+async function migrasiJadwalLama(dir) {
+  const lama = path.join(os.homedir(), ".vibe-app", "jadwal.json");
+  try {
+    const data = JSON.parse(await fs.readFile(lama, "utf-8"));
+    if (!Array.isArray(data.jobs)) return;
+    const cocok = data.jobs.filter((j) => j && typeof j.projectDir === "string" && path.resolve(j.projectDir) === path.resolve(dir));
+    if (!cocok.length) return;
+    const target = path.join(dir, ".vibe", "jadwal.json");
+    let tujuan = { jobs: [] };
+    try { tujuan = JSON.parse(await fs.readFile(target, "utf-8")); } catch {}
+    const jobs = Array.isArray(tujuan.jobs) ? tujuan.jobs : [];
+    const ids = new Set(jobs.map((j) => j.id));
+    for (const job of cocok) if (!ids.has(job.id)) jobs.push(job);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, JSON.stringify({ versi: 1, jobs }, null, 2), "utf-8");
+    await catatProjectJadwal(dir);
+  } catch {}
+}
+
+await migrasiJadwalLama(PROJECT_DIR);
+await catatProjectJadwal(PROJECT_DIR);
 
 const siarkan = (obj) => {
   const s = JSON.stringify(obj);
@@ -430,11 +577,9 @@ function tutupJendelaJadwal(tundaMs = 8000) {
 }
 
 const penjadwal = new Penjadwal({
-  file: FILE_JADWAL,
-  onAntre: (job) => {
-    // Ditawarkan berulang tiap tik; jendela yang sedang sibuk akan menjawab lain kali.
-    siarkan({ type: "jadwal_mulai", job: { id: job.id } });
-    if (wss.clients.size === 0) bukaJendelaJadwal();
+  file: FILE_JADWAL(),
+  onAntre: () => {
+    // Semua proyek dijadwalkan oleh sinkronJadwalGlobal; jangan kirim job lokal dua kali.
   },
   onBerubah: () => {
     siarkan({
@@ -545,12 +690,16 @@ async function periksaIdle() {
   }
 }
 setInterval(() => periksaIdle().catch(() => {}), TIK_IDLE_MS).unref();
+if (MODE_JADWAL_LATAR) {
+  setInterval(() => sinkronJadwalGlobal().catch((e) => console.error("Sinkron jadwal:", e.message)), 3000).unref();
+}
 
 wss.on("connection", (ws) => {
   let sessionId = null;
   let judulSesi = "";
   let riwayat = [];
   let sedangJalan = null; // AbortController untuk permintaan yang sedang berjalan
+  let jadwalAktif = false;
   const menunggu = new Map();
   const kirim = (obj) => {
     if (ws.readyState === 1) ws.send(JSON.stringify(obj));
@@ -596,6 +745,7 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     tolakSemuaIzin();
     sedangJalan?.abort();
+    if (!jadwalAktif) adaPermintaanAsistenBerjalan = false;
   });
 
   // Muat sesi terakhir dulu, baru kirim init agar client langsung dapat riwayat
@@ -630,6 +780,8 @@ wss.on("connection", (ws) => {
 
     const ac = acAwal ?? new AbortController();
     sedangJalan = ac;
+    if (jadwal) jadwalAktif = true;
+    adaPermintaanAsistenBerjalan = true;
     let hasil = { status: "selesai", catatan: "" };
     const mulaiRespons = Date.now();
     const teks = prompt.trim() || "Tolong lihat lampiran ini.";
@@ -766,6 +918,8 @@ wss.on("connection", (ws) => {
       }
     } finally {
       sedangJalan = null;
+      if (jadwal) jadwalAktif = false;
+      adaPermintaanAsistenBerjalan = false;
       for (const x of riwayat) {
         if (x.k === "alat" && !x.selesai) {
           x.selesai = true;
@@ -858,7 +1012,13 @@ wss.on("connection", (ws) => {
     if (data.type === "jadwal_jalan") {
       // Sedang sibuk: biarkan tetap antre, tawaran dikirim lagi pada tik berikutnya.
       if (sedangJalan) return;
-      const job = penjadwal.ambil(String(data.id));
+      let job = penjadwal.ambil(String(data.id));
+      if (!job) job = (await bacaJobsProject(PROJECT_DIR)).find((item) => item.id === String(data.id));
+      if (!job || job.status !== "antre") return;
+      if (path.resolve(job.projectDir) !== path.resolve(PROJECT_DIR)) {
+        if (wss.clients.size > 1 || !await pindahProjectUntukJadwal(job.projectDir)) return;
+        job = penjadwal.ambil(job.id);
+      }
       if (!job || !penjadwal.klaim(job.id)) return;
       const ac = new AbortController();
       sedangJalan = ac;
@@ -874,8 +1034,8 @@ wss.on("connection", (ws) => {
           tutupJendela: penjadwal.antre().length === 0 && !!jendelaJadwal,
         });
       };
-      if (!(await gantiProject(job.projectDir)))
-        return gagalMulai(`Folder proyek tidak ditemukan: ${job.projectDir}`);
+      if (path.resolve(PROJECT_DIR) !== path.resolve(job.projectDir) && !(await pindahProjectUntukJadwal(job.projectDir)))
+        return gagalMulai(`Folder proyek tidak ditemukan atau tidak bisa dibuka: ${job.projectDir}`);
       sessionId = null;
       judulSesi = `Jadwal: ${job.judul}`.slice(0, 60);
       riwayat = [];
@@ -993,6 +1153,7 @@ wss.on("connection", (ws) => {
       } else if (command === "jadwal_simpan") {
         try {
           const hasil = await penjadwal.simpan(arg, PROJECT_DIR);
+          if (hasil.ok) await catatProjectJadwal(PROJECT_DIR);
           if (hasil.ok && (await aktifkanLatar()))
             kirim({
               type: "latar",
