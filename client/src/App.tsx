@@ -742,7 +742,6 @@ function PanelJadwal({
   onTutup,
   galat,
   folderSaatIni,
-  penuh,
 }: {
   daftar: PekerjaanTerjadwal[];
   form: FormJadwal | null;
@@ -753,8 +752,6 @@ function PanelJadwal({
   onTutup: () => void;
   galat: string | null;
   folderSaatIni: string;
-  // true bila panel berada di sisi kanan layar lebar: kartu daftar mengisi sisa tinggi panel.
-  penuh?: boolean;
 }) {
   const aktif = (p: PekerjaanTerjadwal) =>
     !p.status || ["menunggu", "antre", "berjalan"].includes(p.status);
@@ -768,8 +765,6 @@ function PanelJadwal({
   const formRef = useRef<HTMLElement>(null);
   const lihat = form?.mode === "lihat";
   const hasil = form ? uraianHasil(form.pekerjaan) : null;
-  // Saat formulir terbuka di panel samping, kartu daftar mengisi sisa tinggi sehingga tidak ada rongga kosong.
-  const isi = !!penuh && !!form;
   const terkunci = form?.mode === "buat" || form?.mode === "edit";
   const idForm = form?.pekerjaan.id;
   const modeForm = form?.mode;
@@ -829,23 +824,11 @@ function PanelJadwal({
     setForm({ mode, pekerjaan });
 
   return (
-    <div
-      className={
-        "mx-auto w-full " +
-        (isi ? "flex h-full min-h-fit flex-col gap-3" : "space-y-3")
-      }
-    >
+    <div className="mx-auto w-full space-y-3">
       {/* Kartu 1: daftar pekerjaan */}
       <section
         aria-labelledby="schedule-list-title"
-        className={
-          "overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)] " +
-          (isi
-            ? "flex flex-1 flex-col " +
-              // batas bawah: tiga item minimal 4.5rem; ada ruang tambahan untuk pesan "Selesaikan atau batalkan..."
-              (terkunci ? "min-h-[26.75rem]" : "min-h-[24rem]")
-            : "")
-        }
+        className="overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
       >
         <header className="relative flex shrink-0 items-center justify-between overflow-hidden border-b border-neutral-700/80 bg-gradient-to-br from-neutral-800 to-neutral-900 px-4 py-3 sm:px-5">
           <div
@@ -898,11 +881,7 @@ function PanelJadwal({
           </button>
         </header>
 
-        <div
-          className={
-            isi ? "flex min-h-0 flex-1 flex-col gap-3 p-4" : "space-y-3 p-4"
-          }
-        >
+        <div className="space-y-3 p-4">
           {terkunci && (
             <p
               role="status"
@@ -931,10 +910,7 @@ function PanelJadwal({
             // Scrollbar hanya muncul di dalam daftar ini bila pekerjaan lebih dari 3.
             <ul
               className={
-                "scroll-tipis overflow-y-auto p-0.5 transition-opacity " +
-                (isi
-                  ? "flex min-h-0 flex-1 flex-col gap-2 "
-                  : "max-h-[15.5rem] space-y-2 ") +
+                "scroll-tipis max-h-[15.5rem] space-y-2 overflow-y-auto p-0.5 transition-opacity " +
                 (terkunci ? "opacity-70" : "")
               }
             >
@@ -947,11 +923,8 @@ function PanelJadwal({
                   <li
                     key={p.id}
                     className={
-                      "group relative flex flex-col justify-center overflow-hidden rounded-lg border pl-4 pr-3 shadow-sm shadow-black/20 transition-colors " +
-                      // Mode isi: tiga item membagi tinggi daftar sama rata, sisanya digulir. Mode biasa: tinggi tetap.
-                      (isi
-                        ? "min-h-[4.5rem] max-h-[8rem] shrink-0 basis-[calc((100%-1rem)/3)] "
-                        : "h-[4.75rem] ") +
+                      // Tinggi item selalu tetap, apa pun kondisi formulir di bawahnya.
+                      "group relative flex h-[4.75rem] shrink-0 flex-col justify-center overflow-hidden rounded-lg border pl-4 pr-3 shadow-sm shadow-black/20 transition-colors " +
                       st.kartu +
                       (form?.pekerjaan.id === p.id
                         ? " ring-1 ring-orange-400/70"
@@ -2801,7 +2774,6 @@ export default function App() {
                 {jadwalTerpasang && (
                   <div className="jadwal-geser h-full">
                     <PanelJadwal
-                      penuh
                       daftar={pekerjaanTerjadwal}
                       form={formJadwal}
                       setForm={setFormJadwal}
