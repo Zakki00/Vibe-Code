@@ -116,7 +116,22 @@ Catatan 9Router:
 - Lokasi `cli.js` 9Router dicari di `%APPDATA%\npm\node_modules\9router\cli.js`, lalu lewat `npm root -g`. Bila di tempat lain, atur variabel lingkungan `VIBE_9ROUTER_CLI` ke jalur `cli.js` tersebut.
 - Memilih "Hide to Tray" di menu 9Router mendaftarkan penyalaan otomatis 9Router sendiri saat Windows menyala. Bila Anda pernah memilihnya, nonaktifkan di Pengaturan Windows → Aplikasi → Aplikasi startup agar 9Router tidak menyala terus.
 
-Log ada di `~/.vibe-app/latar.log`. Aturan saat ini: jadwal yang terlewat (komputer mati atau tidur lebih dari 2 menit dari waktunya) dilewati, dan pekerjaan terjadwal selalu berjalan dengan semua izin alat aktif otomatis. Izin ini milik sesi jadwal sendiri dan terpisah dari tombol **Izinkan Semua** (logo Claude Code) di sesi biasa, jadi tidak ikut berubah bila tombol itu mati.
+Log ada di `~/.vibe-app/latar.log`. Pekerjaan terjadwal selalu berjalan dengan semua izin alat aktif otomatis. Aturan waktu dijelaskan di bagian berikut. Izin ini milik sesi jadwal sendiri dan terpisah dari tombol **Izinkan Semua** (logo Claude Code) di sesi biasa, jadi tidak ikut berubah bila tombol itu mati.
+
+### Jadwal per proyek dan antrean lintas proyek
+
+- **Data per proyek.** Daftar dan status pekerjaan ada di `<proyek>/.vibe/jadwal.json`; riwayat tiap pekerjaan di `<proyek>/.vibe/jadwal-sesi/`. Antarmuka hanya menampilkan jadwal proyek yang sedang dibuka.
+- **Registry.** `~/.vibe-app/proyek-jadwal.json` mencatat proyek mana saja yang punya jadwal, supaya penjaga bisa menemukannya. Folder yang sudah dihapus atau dipindah dilewati dan tidak menghalangi proyek lain.
+- **Satu pekerjaan sekaligus.** Pekerjaan yang jatuh tempo dari proyek mana pun masuk antrean global. Klaim atomik di `~/.vibe-app/jadwal-berjalan.json` menjamin hanya satu pekerjaan berjalan di seluruh proyek; yang lain tetap `antre`, lalu otomatis diambil setelah yang berjalan selesai, termasuk lintas proyek.
+- **Server biasa tidak berpindah proyek.** Pekerjaan berjalan di konteks proyek miliknya sendiri. Proyek yang sedang Anda pakai di sesi biasa tidak berubah, dan setelah pekerjaan selesai tampilan kembali ke proyek itu lewat **Kembali ke sesi biasa**.
+- **Aturan waktu (satu kontrak, di `jadwal-store.mjs`).**
+  - `menunggu` yang baru terdeteksi lebih dari 2 menit setelah waktunya menjadi `terlewat`: komputer mati/tidur atau Vibe-App tidak aktif.
+  - Pekerjaan yang sudah `antre` tidak terlewat karena menunggu giliran pekerjaan lain; ia baru kedaluwarsa (`terlewat`) setelah 24 jam di antrean.
+  - `berjalan` tanpa proses pemilik yang masih hidup (klaim tanpa denyut selama 90 detik atau prosesnya mati) ditandai `gagal` dengan catatan "Terputus". Server yang sekadar membuka sebuah proyek tidak mengubah status itu.
+- **Penulisan aman.** Setiap perubahan dikunci lintas proses (server dan penjaga bisa menulis bersamaan), ditulis atomik dengan pengulangan bila Windows sedang mengunci berkas, dan berkas yang rusak dicadangkan ke `jadwal.json.rusak-<waktu>`. Pesan galat asli dicatat di catatan pekerjaan.
+- **Migrasi.** Jadwal dari `~/.vibe-app/jadwal.json` (format global lama) disalin ke proyek pemiliknya sekali saja (penanda `.vibe/jadwal-migrasi.json`), tanpa menggandakan ID dan tanpa menghapus berkas lama; cadangan dibuat di `jadwal.json.bak`.
+
+Tes otomatis (folder sementara, tidak menyentuh data Anda): `npm test`.
 
 ### Sesi pekerjaan terjadwal
 
@@ -234,6 +249,9 @@ Backend menyajikan file dari `client/dist` jika build tersebut tersedia. Saat me
 vibe-app/
 ├── start.mjs            # menjalankan router, backend, dan frontend pengembangan
 ├── server.mjs           # Express, WebSocket, Agent SDK, sesi, dan lampiran
+├── jadwal-store.mjs     # penyimpanan jadwal per proyek, kunci, klaim global, registry, migrasi
+├── scheduler.mjs        # tampilan/edit jadwal satu proyek untuk antarmuka
+├── latar.mjs            # penjaga jadwal Windows
 ├── test.mjs             # skrip uji koneksi Agent SDK ke 9Router
 ├── public/              # aset/halaman statis tambahan
 ├── client/              # antarmuka React + Vite + Tailwind CSS

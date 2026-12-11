@@ -10,35 +10,32 @@
 //   node latar.mjs jalan      penjaga itu sendiri (dipanggil otomatis saat login; tanpa jendela)
 //
 // Cara kerja: selama masih ada pekerjaan terjadwal, hanya PENJAGA kecil ini yang hidup. Ia membaca
-// ~/.vibe-app/jadwal.json dan, sekitar 1 menit sebelum sebuah pekerjaan, menyalakan 9Router dan server.
+// registry proyek (~/.vibe-app/proyek-jadwal.json) dan jadwal.json tiap proyek lewat jadwal-store.mjs
+// (aturan waktu, penguncian, dan klaim yang sama dengan server) lalu, sekitar 1 menit sebelum sebuah
+// pekerjaan, menyalakan 9Router dan server.
 // Server membuka jendela, mengerjakan pekerjaannya, lalu memanggil `tidur` (masih ada pekerjaan nanti)
 // atau `matikan` (sudah tidak ada pekerjaan).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { waktuJalan } from "./scheduler.mjs";
+import * as jadwalStore from "./jadwal-store.mjs";
+const { waktuJalan, AKTIF } = jadwalStore;
 
 const SKRIP = fileURLToPath(import.meta.url);
 const APP_DIR = path.dirname(SKRIP);
-const FOLDER = path.join(os.homedir(), ".vibe-app");
+const FOLDER = jadwalStore.folderApp();
 const LOG = path.join(FOLDER, "latar.log");
-const FILE_JADWAL_LEGACY = path.join(FOLDER, "jadwal.json");
-const FILE_REGISTRY_JADWAL = path.join(FOLDER, "proyek-jadwal.json");
 const PORT_SERVER = 3000;
 const PORT_ROUTER = Number(process.env.VIBE_PORT_ROUTER) || 20128;
 const PORT_KUNCI = 39731; // hanya satu penjaga boleh memegang port ini
 const SIAGA_MS = Number(process.env.VIBE_SIAGA_MS) || 60_000; // dinyalakan sekian lama sebelum jadwal
-const BATAS_ANTRE_MS = 24 * 60 * 60 * 1000; // antrean tetap hidup untuk job berikutnya setelah job lama
-const TOLERANSI_LEWAT_MS = 2 * 60 * 1000;
 const SEPI_MS = Number(process.env.VIBE_SEPI_MS) || 120_000; // tanpa pekerjaan selama ini = penjaga berhenti
 const TIK_MS = Number(process.env.VIBE_TIK_LATAR_MS) || 10_000;
 const NAMA_RUN = "VibeAppLatar";
 const KUNCI_RUN = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const WINDOWS = process.platform === "win32";
-const AKTIF = ["menunggu", "antre", "berjalan"];
 
 fs.mkdirSync(FOLDER, { recursive: true });
 
@@ -66,71 +63,27 @@ const portAktif = (port) =>
 
 const filePid = (nama) => path.join(FOLDER, `${nama}.pid`);
 
-function bacaJadwal() {
-  const files = [];
-  try {
-    const registry = JSON.parse(fs.readFileSync(FILE_REGISTRY_JADWAL, "utf-8"));
-    if (Array.isArray(registry.projects))
-      for (const project of registry.projects) {
-        if (typeof project !== "string") continue;
-        const abs = path.resolve(project);
-        files.push(path.join(abs, ".vibe", "jadwal.json"));
-      }
-  } catch {}
-  files.push(FILE_JADWAL_LEGACY);
-  const jobs = [];
-  const ids = new Set();
-  for (const file of new Set(files)) {
-    try {
-      const d = JSON.parse(fs.readFileSync(file, "utf-8"));
-      if (Array.isArray(d.jobs))
-        for (const j of d.jobs)
-          if (j && typeof j.tanggal === "string" && typeof j.waktu === "string" && typeof j.projectDir === "string" && !ids.has(`${path.resolve(j.projectDir)}:${j.id}`)) {
-            ids.add(`${path.resolve(j.projectDir)}:${j.id}`);
-            jobs.push(j);
-          }
-    } catch {}
-  }
-  return jobs;
+// Proyek yang dipantau = semua yang terdaftar. Folder yang sudah dihapus/dipindah dilewati tanpa
+// menghalangi proyek lain.
+async function daftarProyek() {
+  return jadwalStore.bacaRegistry();
 }
 
-function tandaiAntrean() {
-  const now = Date.now();
-  const jobs = bacaJadwal();
-  for (const project of new Set(jobs.map((j) => path.resolve(j.projectDir)))) {
-    const file = path.join(project, ".vibe", "jadwal.json");
-    try {
-      const data = JSON.parse(fs.readFileSync(file, "utf-8"));
-      if (!Array.isArray(data.jobs)) continue;
-      let changed = false;
-      for (const job of data.jobs) {
-        if (!job || job.status !== "menunggu") continue;
-        const due = waktuJalan(job);
-        if (now < due) continue;
-        if (now - due > TOLERANSI_LEWAT_MS) {
-          job.status = "terlewat";
-          job.catatan = "Dilewati: Vibe-App tidak aktif pada waktu yang dijadwalkan.";
-          job.selesai = now;
-        } else {
-          job.status = "antre";
-          job.antreSejak = now;
-        }
-        changed = true;
-      }
-      if (changed) {
-        const tmp = `${file}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf-8");
-        fs.renameSync(tmp, file);
-      }
-    } catch (e) { catat(`Tidak bisa memperbarui jadwal ${project}: ${e.message}`); }
-  }
+// Satu putaran koordinasi: migrasi berkas lama (sekali per proyek), tandai jatuh tempo (antre/terlewat),
+// pulihkan pekerjaan yang prosesnya sudah mati, lalu kembalikan semua pekerjaan.
+async function sinkronkan() {
+  await jadwalStore.migrasiLegacy();
+  const dirs = await daftarProyek();
+  await jadwalStore.antrekanJatuhTempo(dirs);
+  await jadwalStore.pulihkanTerputus(dirs);
+  return jadwalStore.bacaSemua(dirs);
 }
 
-function projectDue() {
-  tandaiAntrean();
+// Proyek yang perlu dibuka lebih dulu: pekerjaan antre dulu, lalu yang paling dekat waktunya.
+function pilihProyekDue(jobs) {
   const now = Date.now();
-  return bacaJadwal()
-    .filter((j) => AKTIF.includes(j.status) && (j.status === "antre" || j.status === "berjalan" || now >= waktuJalan(j) - SIAGA_MS))
+  return jobs
+    .filter((j) => AKTIF.includes(j.status) && (j.status !== "menunggu" || now >= waktuJalan(j) - SIAGA_MS))
     .sort((a, b) => (a.status === "antre" ? 0 : 1) - (b.status === "antre" ? 0 : 1) || waktuJalan(a) - waktuJalan(b))[0]?.projectDir;
 }
 
@@ -203,11 +156,13 @@ function nyalakanRouter() {
   ]);
 }
 
-const nyalakanServer = () => {
-  const projectDir = projectDue();
+const nyalakanServer = async () => {
+  const projectDir = pilihProyekDue(await sinkronkan());
   if (!projectDir) return;
+  // VIBE_PROJECT_DIR hanya proyek awal tampilan server. Pekerjaan proyek lain tetap dijalankan di konteks
+  // proyeknya sendiri oleh server, tanpa memindahkan proyek sesi biasa.
   nyalakan("server", process.execPath, [path.join(APP_DIR, "server.mjs")], {
-    env: { ...process.env, VIBE_PROJECT_DIR: projectDir, VIBE_JADWAL_LATAR: "1" },
+    env: { ...process.env, VIBE_PROJECT_DIR: projectDir },
   });
 };
 
@@ -291,17 +246,18 @@ function jalan() {
         return; // beri waktu untuk menyala
       terakhir[nama] = Date.now();
       catat(`${nama} dinyalakan untuk pekerjaan terjadwal.`);
-      mulai();
+      await mulai();
     };
 
     const periksa = async () => {
       const sekarang = Date.now();
-      tandaiAntrean();
-      const aktif = bacaJadwal().filter((j) => AKTIF.includes(j.status));
+      const jobs = await sinkronkan();
+      const aktif = jobs.filter((j) => AKTIF.includes(j.status));
+      // "antre" yang kedaluwarsa sudah diubah menjadi terlewat oleh sinkronkan(), jadi di sini cukup status.
       const perlu = aktif.some(
         (j) =>
           j.status === "berjalan" ||
-          (j.status === "antre" && sekarang - (j.antreSejak ?? sekarang) <= BATAS_ANTRE_MS) ||
+          j.status === "antre" ||
           (j.status === "menunggu" && sekarang >= waktuJalan(j) - SIAGA_MS),
       );
       if (perlu) {
@@ -329,8 +285,10 @@ function jalan() {
         }
       }
     };
-    periksa();
-    setInterval(periksa, TIK_MS);
+    // Galat sesaat (berkas terkunci, disk sibuk) tidak boleh mematikan penjaga atau menjadi unhandled rejection.
+    const aman = () => periksa().catch((e) => catat(`Pemeriksaan jadwal gagal: ${e.message}`));
+    aman();
+    setInterval(aman, TIK_MS);
   });
 }
 
@@ -358,7 +316,7 @@ async function buka() {
   if (!(await portAktif(PORT_ROUTER))) nyalakanRouter();
   if (!(await portAktif(PORT_SERVER))) {
     console.log("Server belum berjalan, menyalakan...");
-    nyalakanServer();
+    await nyalakanServer();
     for (let i = 0; i < 60 && !(await portAktif(PORT_SERVER)); i++)
       await new Promise((r) => setTimeout(r, 500));
     if (!(await portAktif(PORT_SERVER))) {
@@ -492,7 +450,7 @@ async function status() {
         encoding: "utf-8",
       }).status === 0
     : false;
-  const menunggu = bacaJadwal().filter((j) => AKTIF.includes(j.status)).length;
+  const menunggu = (await jadwalStore.bacaSemua(await daftarProyek())).filter((j) => AKTIF.includes(j.status)).length;
   console.log(`Penjaga jadwal  : ${penjaga ? "berjalan" : "mati"}`);
   console.log(
     `Server Vibe-App : ${server ? "aktif" : "mati"} (port ${PORT_SERVER})`,

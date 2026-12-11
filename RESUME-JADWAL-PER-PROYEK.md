@@ -1,3 +1,20 @@
+## Pembaruan (2026-12-11, setelah perbaikan)
+
+Arsitektur diganti sesuai rekomendasi di bawah. Dokumen asli dipertahankan sebagai riwayat; bagian "Bug dan risiko" menggambarkan keadaan SEBELUM perbaikan ini.
+
+Yang berubah:
+- `jadwal-store.mjs` (baru): semua operasi menerima `projectDir` eksplisit; kunci lintas proses; tulis atomik dengan pengulangan EPERM/EBUSY; klaim global satu pekerjaan; registry atomik; migrasi idempoten dengan cadangan; satu kontrak status/kedaluwarsa.
+- `scheduler.mjs`: hanya tampilan jadwal satu proyek; `gantiFile()` mutable dan antrean tulis yang bisa "keracunan" dihapus.
+- `server.mjs`: `PROJECT_DIR` tidak lagi diubah oleh pekerjaan terjadwal (konteks proyek per permintaan lewat `AsyncLocalStorage`); status sibuk per koneksi menggantikan flag global; hasil dicatat di proyek pemilik; galat asli tidak diratakan; `periksaIdle()` dan penutupan jendela memperhitungkan semua proyek.
+- `latar.mjs`: memakai penyimpanan yang sama; loop pemeriksaan tidak lagi bisa mati karena satu galat.
+- Klien: `jadwal_jalan` ikut mengirim `projectDir`.
+
+Penyebab dua bug yang dilaporkan (yang bisa dipastikan dari kode): pindah proyek lewat `gantiFile()` bisa gagal karena antrean tulis yang pernah gagal, atau `rename` yang ditolak Windows saat berkas dipakai server/penjaga, lalu galat apa pun ditelan menjadi "Folder proyek tidak ditemukan"; dan proyek kedua tidak pernah bisa diambil selama jendela terbuka (`wss.clients.size` selalu > 0 sehingga pekerjaan proyek lain menunggu selamanya). Penyebab persis di mesin Windows Anda belum bisa direproduksi dari sini.
+
+Verifikasi: `npm test` (16 tes: isolasi A/B, dua jadwal bersamaan, A lalu B, klaim paralel, banyak proses menulis bersamaan, klaim mati, registry berisi folder hilang, berkas rusak, migrasi idempoten); uji end-to-end server sungguhan dengan dua proyek; uji asap penjaga; `node --check`; analisis `no-undef`; build frontend. BELUM diuji di Windows: jendela Edge layar penuh, `taskkill`, 9Router, laptop tidur/bangun, dan eksekusi model sungguhan lewat 9Router.
+
+---
+
 # Resume: Jadwal pekerjaan terpisah per proyek
 
 Tanggal catatan: 2026-12-11

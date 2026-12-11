@@ -1669,6 +1669,7 @@ export default function App() {
           kirimWs({
             type: "jadwal_jalan",
             id: m.job?.id,
+            projectDir: m.job?.projectDir,
             model: modelRef.current,
             effort: effortRef.current,
           });

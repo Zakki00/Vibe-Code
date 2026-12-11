@@ -1,18 +1,14 @@
-// Penjadwal pekerjaan Vibe-App. Pengelolaan satu berkas jadwal; server.mjs menentukan konteks proyek.
-import fs from "node:fs/promises";
-import path from "node:path";
+// Penjadwal pekerjaan Vibe-App: tampilan + pengeditan daftar jadwal SATU proyek (dipakai UI).
+// Semua penyimpanan, penguncian, klaim, dan aturan waktu ada di jadwal-store.mjs.
 import { randomUUID } from "node:crypto";
+import { waktuJalan, antrekanJatuhTempo, bacaProyek, ubahProyek } from "./jadwal-store.mjs";
 
-export const TOLERANSI_MS = 2 * 60 * 1000;
-export const BATAS_ANTRE_MS = 24 * 60 * 60 * 1000;
+export { TOLERANSI_MS, BATAS_ANTRE_MS, waktuJalan } from "./jadwal-store.mjs";
 export const MAKS_JADWAL = 100;
 const MAKS_JUDUL = 120;
 const MAKS_DESKRIPSI = 8000;
-const STATUS = ["menunggu", "antre", "berjalan", "selesai", "gagal", "terlewat"];
 const POLA_TANGGAL = /^(\d{4})-(\d{2})-(\d{2})$/;
 const POLA_WAKTU = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-export const waktuJalan = (j) => new Date(`${j.tanggal}T${j.waktu}:00`).getTime();
 
 function tanggalNyata(tanggal) {
   const m = POLA_TANGGAL.exec(tanggal);
@@ -37,142 +33,93 @@ export function periksaMasukan(arg, sekarang) {
   return { id, judul, deskripsi, tanggal, waktu };
 }
 
-const layak = (j) => j && typeof j.id === "string" && typeof j.judul === "string" && typeof j.deskripsi === "string" && typeof j.tanggal === "string" && typeof j.waktu === "string" && typeof j.projectDir === "string" && STATUS.includes(j.status);
-
 export class Penjadwal {
-  #file;
+  #dir;
   #jam;
   #jobs = [];
-  #antrianTulis = Promise.resolve();
-  #onAntre;
   #onBerubah;
   #timer = null;
 
-  constructor({ file, jam = Date.now, onAntre = () => {}, onBerubah = () => {} }) {
-    this.#file = file;
+  constructor({ dir, jam = Date.now, onBerubah = () => {} }) {
+    this.#dir = dir;
     this.#jam = jam;
-    this.#onAntre = onAntre;
     this.#onBerubah = onBerubah;
   }
 
-  async gantiFile(file) {
-    await this.#antrianTulis;
-    this.#file = file;
-    await this.muat();
+  get dir() { return this.#dir; }
+
+  // Hanya mengganti proyek yang DITAMPILKAN UI. Tidak menyentuh pekerjaan yang sedang berjalan
+  // di proyek lain: setiap operasi membawa dir miliknya sendiri.
+  async gantiProyek(dir) {
+    this.#dir = dir;
+    await this.segarkan(false);
     this.#onBerubah();
   }
 
-  async muat() {
-    const file = this.#file;
-    let jobs = [];
-    try {
-      const data = JSON.parse(await fs.readFile(file, "utf-8"));
-      jobs = Array.isArray(data.jobs) ? data.jobs.filter(layak) : [];
-    } catch {}
-    if (file !== this.#file) return;
+  // Membaca ulang dari berkas (perubahan oleh penjaga/proses lain). Mengembalikan true bila berubah.
+  async segarkan(beritahu = true) {
+    const dir = this.#dir;
+    const jobs = await bacaProyek(dir);
+    if (dir !== this.#dir) return false;
+    const berubah = JSON.stringify(jobs) !== JSON.stringify(this.#jobs);
     this.#jobs = jobs;
-    let changed = false;
-    for (const job of this.#jobs) {
-      if (job.status === "berjalan") {
-        job.status = "gagal";
-        job.catatan = "Terputus: Vibe-App berhenti saat pekerjaan berjalan.";
-        job.selesai = this.#jam();
-        changed = true;
-      }
-    }
-    if (changed) await this.#simpan();
+    if (berubah && beritahu) this.#onBerubah();
+    return berubah;
   }
 
-  #simpan() {
-    const file = this.#file;
-    const jobs = this.#jobs.map((job) => ({ ...job }));
-    const write = async () => {
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify({ versi: 1, jobs }, null, 2), "utf-8");
-      await fs.rename(tmp, file);
-    };
-    this.#antrianTulis = this.#antrianTulis.then(write, write);
-    return this.#antrianTulis;
-  }
-
-  async #catat() {
-    try { await this.#simpan(); } finally { this.#onBerubah(); }
+  #terapkan(dir, jobs) {
+    if (dir !== this.#dir) return; // proyek tampilan sudah berganti selama operasi berlangsung
+    this.#jobs = jobs;
+    this.#onBerubah();
   }
 
   daftar() { return this.#jobs.map((job) => ({ ...job })); }
   ambil(id) { const job = this.#jobs.find((item) => item.id === id); return job ? { ...job } : null; }
   antre() { return this.#jobs.filter((job) => job.status === "antre").map((job) => ({ ...job })); }
 
-  async simpan(arg, projectDir) {
+  async simpan(arg) {
+    const dir = this.#dir;
     const p = periksaMasukan(arg, this.#jam());
     if (p.galat) return { ok: false, galat: p.galat };
-    const ada = this.#jobs.find((job) => job.id === p.id);
-    if (ada) {
-      if (ada.status !== "menunggu") return { ok: false, galat: "Hanya pekerjaan berstatus menunggu yang bisa diubah." };
-      Object.assign(ada, { judul: p.judul, deskripsi: p.deskripsi, tanggal: p.tanggal, waktu: p.waktu });
-    } else {
-      if (this.#jobs.length >= MAKS_JADWAL) return { ok: false, galat: `Daftar penuh (${MAKS_JADWAL}). Hapus pekerjaan lama dulu.` };
-      this.#jobs.push({ ...p, projectDir, status: "menunggu", dibuat: this.#jam() });
-    }
-    await this.#catat();
-    return { ok: true, id: p.id };
+    const r = await ubahProyek(dir, (jobs) => {
+      const ada = jobs.find((job) => job.id === p.id);
+      if (ada) {
+        if (ada.status !== "menunggu") return { simpan: false, nilai: { ok: false, galat: "Hanya pekerjaan berstatus menunggu yang bisa diubah." } };
+        Object.assign(ada, { judul: p.judul, deskripsi: p.deskripsi, tanggal: p.tanggal, waktu: p.waktu });
+      } else {
+        if (jobs.length >= MAKS_JADWAL) return { simpan: false, nilai: { ok: false, galat: `Daftar penuh (${MAKS_JADWAL}). Hapus pekerjaan lama dulu.` } };
+        jobs.push({ ...p, projectDir: dir, status: "menunggu", dibuat: this.#jam() });
+      }
+      return { simpan: true, nilai: { ok: true, id: p.id } };
+    });
+    if (r.nilai.ok) this.#terapkan(dir, r.jobs);
+    return r.nilai;
   }
 
   async hapus(id) {
-    const i = this.#jobs.findIndex((job) => job.id === id);
-    if (i < 0) return { ok: false, galat: "Pekerjaan tidak ditemukan." };
-    if (this.#jobs[i].status === "berjalan") return { ok: false, galat: "Pekerjaan sedang berjalan. Hentikan dulu dengan tombol berhenti." };
-    this.#jobs.splice(i, 1);
-    await this.#catat();
-    return { ok: true };
+    const dir = this.#dir;
+    const r = await ubahProyek(dir, (jobs) => {
+      const i = jobs.findIndex((job) => job.id === id);
+      if (i < 0) return { simpan: false, nilai: { ok: false, galat: "Pekerjaan tidak ditemukan." } };
+      if (jobs[i].status === "berjalan") return { simpan: false, nilai: { ok: false, galat: "Pekerjaan sedang berjalan. Hentikan dulu dengan tombol berhenti." } };
+      jobs.splice(i, 1);
+      return { simpan: true, nilai: { ok: true } };
+    });
+    if (r.nilai.ok) this.#terapkan(dir, r.jobs);
+    return r.nilai;
   }
 
-  klaim(id) {
-    const job = this.#jobs.find((item) => item.id === id);
-    if (!job || job.status !== "antre") return false;
-    job.status = "berjalan";
-    job.mulai = this.#jam();
-    this.#catat().catch(() => {});
-    return true;
-  }
-
-  async selesai(id, status, catatan = "", sessionId = null) {
-    const job = this.#jobs.find((item) => item.id === id);
-    if (!job) return;
-    job.status = status === "selesai" ? "selesai" : "gagal";
-    job.selesai = this.#jam();
-    job.catatan = catatan;
-    if (sessionId) job.sessionId = sessionId;
-    await this.#catat();
-  }
-
+  // Menandai jatuh tempo untuk proyek ini lalu membaca ulang. Koordinasi lintas proyek ada di server/penjaga.
   async tik() {
-    const now = this.#jam();
-    let changed = false;
-    for (const job of this.#jobs) {
-      if (job.status === "menunggu") {
-        const due = waktuJalan(job);
-        if (now < due) continue;
-        changed = true;
-        if (now - due > TOLERANSI_MS) {
-          job.status = "terlewat";
-          job.catatan = "Dilewati: Vibe-App tidak aktif pada waktu yang dijadwalkan.";
-          job.selesai = now;
-        } else {
-          job.status = "antre";
-          job.antreSejak = now;
-        }
-      }
-    }
-    if (changed) await this.#catat();
-    for (const job of this.#jobs) if (job.status === "antre") this.#onAntre({ ...job });
+    await antrekanJatuhTempo([this.#dir], this.#jam());
+    await this.segarkan();
   }
 
   mulai(intervalMs = 15000) {
     this.berhenti();
     const tick = () => this.tik().catch((error) => console.error("Penjadwal:", error.message));
     this.#timer = setInterval(tick, intervalMs);
+    this.#timer.unref?.();
     tick();
   }
   berhenti() { if (this.#timer) clearInterval(this.#timer); this.#timer = null; }
