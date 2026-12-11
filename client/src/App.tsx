@@ -681,6 +681,46 @@ function uraianHasil(
 }
 
 // Baris singkat hasil untuk kartu daftar.
+// Ikon kecil di depan ringkasan hasil pada kartu pekerjaan.
+function IkonRingkas({ status }: { status: StatusJadwal }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-3 w-3 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {status === "selesai" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8 12.5 2.8 2.8L16 9.5" />
+        </>
+      ) : status === "gagal" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v5.5M12 16.5v.01" />
+        </>
+      ) : status === "terlewat" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8.5 12h7" />
+        </>
+      ) : status === "berjalan" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m10.5 9 4 3-4 3z" />
+        </>
+      ) : (
+        <path d="M5 7h14M5 12h14M5 17h9" />
+      )}
+    </svg>
+  );
+}
+
 function hasilSingkat(p: PekerjaanTerjadwal): string | null {
   const catatan = (p.catatan ?? "").trim();
   if (p.status === "selesai") {
@@ -728,7 +768,7 @@ function useTertunda(aktif: boolean, ms: number) {
 }
 
 const TOMBOL_ITEM =
-  "rounded-md border px-2.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-40 ";
+  "min-w-[3.25rem] rounded-md border px-2.5 py-0.5 text-center text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-40 ";
 
 // Dua kartu: daftar pekerjaan di atas, formulir di bawah. Selama formulir buat/edit aktif,
 // kartu daftar dikunci agar isian diselesaikan atau dibatalkan lebih dulu.
@@ -742,6 +782,7 @@ function PanelJadwal({
   onTutup,
   galat,
   folderSaatIni,
+  penuh,
 }: {
   daftar: PekerjaanTerjadwal[];
   form: FormJadwal | null;
@@ -752,6 +793,8 @@ function PanelJadwal({
   onTutup: () => void;
   galat: string | null;
   folderSaatIni: string;
+  // true bila panel berada di sisi kanan layar lebar: kartu daftar dan kartu isi data masing-masing separuh tinggi panel.
+  penuh?: boolean;
 }) {
   const aktif = (p: PekerjaanTerjadwal) =>
     !p.status || ["menunggu", "antre", "berjalan"].includes(p.status);
@@ -824,11 +867,19 @@ function PanelJadwal({
     setForm({ mode, pekerjaan });
 
   return (
-    <div className="mx-auto w-full space-y-3">
+    <div
+      className={
+        "mx-auto w-full " +
+        (penuh ? "grid h-full grid-rows-[1fr_1fr] gap-3" : "space-y-3")
+      }
+    >
       {/* Kartu 1: daftar pekerjaan */}
       <section
         aria-labelledby="schedule-list-title"
-        className="overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
+        className={
+          "overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)] " +
+          (penuh ? "flex min-h-fit flex-col" : "shrink-0")
+        }
       >
         <header className="relative flex shrink-0 items-center justify-between overflow-hidden border-b border-neutral-700/80 bg-gradient-to-br from-neutral-800 to-neutral-900 px-4 py-3 sm:px-5">
           <div
@@ -881,17 +932,11 @@ function PanelJadwal({
           </button>
         </header>
 
-        <div className="space-y-3 p-4">
-          {terkunci && (
-            <p
-              role="status"
-              className="rounded-lg border border-orange-400/25 bg-orange-400/[0.07] px-3 py-1.5 text-xs text-orange-200"
-            >
-              Selesaikan atau batalkan isian di bawah dulu. Tekan Esc untuk
-              keluar tanpa menyimpan.
-            </p>
-          )}
-
+        <div
+          className={
+            penuh ? "flex min-h-0 grow flex-col gap-3 p-4" : "space-y-3 p-4"
+          }
+        >
           {galat && !form && (
             <p
               role="alert"
@@ -906,11 +951,14 @@ function PanelJadwal({
               <p>Tidak ada pekerjaan yang dijadwalkan</p>
             </div>
           ) : (
-            // Tinggi daftar dibatasi untuk 3 item (3 x 4.75rem + 2 celah 0.5rem + padding 0.25rem).
+            // Tinggi daftar dibatasi untuk 3 item (3 x 4.5rem + 2 celah 0.5rem + padding 0.25rem).
             // Scrollbar hanya muncul di dalam daftar ini bila pekerjaan lebih dari 3.
             <ul
               className={
-                "scroll-tipis max-h-[15.5rem] space-y-2 overflow-y-auto p-0.5 transition-opacity " +
+                "scroll-tipis overflow-y-auto p-0.5 transition-opacity " +
+                (penuh
+                  ? "flex min-h-[16.25rem] grow basis-0 flex-col gap-2 "
+                  : "max-h-[14.75rem] space-y-2 ") +
                 (terkunci ? "opacity-70" : "")
               }
             >
@@ -923,8 +971,11 @@ function PanelJadwal({
                   <li
                     key={p.id}
                     className={
-                      // Tinggi item selalu tetap, apa pun kondisi formulir di bawahnya.
-                      "group relative flex h-[4.75rem] shrink-0 flex-col justify-center overflow-hidden rounded-lg border pl-4 pr-3 shadow-sm shadow-black/20 transition-colors " +
+                      // Tinggi item tidak bergantung pada formulir: tiga item membagi tinggi daftar sama rata.
+                      "group relative flex shrink-0 overflow-hidden rounded-lg border pl-5 pr-3 shadow-sm shadow-black/20 transition-colors " +
+                      (penuh
+                        ? "max-h-[9rem] min-h-[5rem] basis-[calc((100%-1rem)/3)] py-2 "
+                        : "h-[4.5rem] flex-col justify-center ") +
                       st.kartu +
                       (form?.pekerjaan.id === p.id
                         ? " ring-1 ring-orange-400/70"
@@ -933,15 +984,26 @@ function PanelJadwal({
                   >
                     <span
                       aria-hidden="true"
-                      className={"absolute inset-y-0 left-0 w-1 " + st.garis}
+                      className={
+                        "absolute inset-y-2.5 left-2 w-1 rounded-full " +
+                        st.garis
+                      }
                     />
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="min-w-0 truncate text-sm font-semibold text-neutral-50">
+                    <div
+                      className={
+                        "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 " +
+                        (penuh ? "grid-rows-[auto_1fr_auto]" : "")
+                      }
+                    >
+                      <h2
+                        title={p.judul}
+                        className="truncate text-sm font-semibold text-neutral-50"
+                      >
                         {p.judul}
                       </h2>
                       <span
                         className={
-                          "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium " +
+                          "inline-flex shrink-0 items-center gap-1.5 justify-self-end rounded-full border px-2 py-0.5 text-[11px] font-medium " +
                           st.lencana
                         }
                       >
@@ -955,15 +1017,13 @@ function PanelJadwal({
                         />
                         {st.teks}
                       </span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-2">
                       <p className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-400">
                         <svg
                           viewBox="0 0 24 24"
                           className="h-3 w-3 shrink-0"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth="1.8"
+                          strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           aria-hidden="true"
@@ -973,7 +1033,25 @@ function PanelJadwal({
                         </svg>
                         <span className="truncate">{formatJadwal(p)}</span>
                       </p>
-                      <div className="flex shrink-0 gap-1.5">
+                      <p
+                        title={ringkas ?? p.deskripsi}
+                        className={
+                          "col-start-1 row-start-3 flex min-w-0 items-center gap-1.5 text-xs " +
+                          (!ringkas
+                            ? "text-neutral-500"
+                            : p.status === "selesai"
+                              ? "text-emerald-200/90"
+                              : p.status === "gagal"
+                                ? "text-red-300/90"
+                                : "text-neutral-300")
+                        }
+                      >
+                        <IkonRingkas status={p.status ?? "menunggu"} />
+                        <span className="truncate">
+                          {ringkas ?? p.deskripsi}
+                        </span>
+                      </p>
+                      <div className="col-start-2 row-start-3 flex gap-1.5">
                         <button
                           type="button"
                           disabled={terkunci}
@@ -1021,15 +1099,6 @@ function PanelJadwal({
                         )}
                       </div>
                     </div>
-                    <p
-                      title={ringkas ?? p.deskripsi}
-                      className={
-                        "mt-0.5 truncate text-xs " +
-                        (ringkas ? "text-neutral-300" : "text-neutral-500")
-                      }
-                    >
-                      {ringkas ?? p.deskripsi}
-                    </p>
                   </li>
                 );
               })}
@@ -1052,13 +1121,10 @@ function PanelJadwal({
           >
             Buat pekerjaan
           </button>
-          {!form && (
-            <p className="text-center text-xs text-neutral-500">
-              Hanya penjaga ringan yang berjalan. Vibe-App dan 9Router menyala
-              saat ada pekerjaan, lalu mati lagi; semuanya mati bila tidak ada
-              pekerjaan.
-            </p>
-          )}
+          <p className="text-center text-[11px] leading-4 text-neutral-500">
+            Hanya penjaga ringan yang berjalan. Vibe-App dan 9Router menyala
+            saat ada pekerjaan.
+          </p>
         </div>
       </section>
 
@@ -1068,7 +1134,7 @@ function PanelJadwal({
           ref={formRef}
           key={`${form.mode}-${form.pekerjaan.id}`}
           aria-labelledby="schedule-form-title"
-          className="jadwal-naik shrink-0 overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
+          className="jadwal-naik flex min-h-fit shrink-0 grow flex-col overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)]"
         >
           <header className="border-b border-neutral-700/80 px-4 py-3 sm:px-5">
             <div className="flex items-center justify-between gap-3">
@@ -1107,12 +1173,21 @@ function PanelJadwal({
             </p>
           </header>
           <form
-            className="space-y-3 p-4"
+            className="flex grow flex-col gap-3 p-4"
             onSubmit={(e) => {
               e.preventDefault();
               onSimpan();
             }}
           >
+            {terkunci && (
+              <p
+                role="status"
+                className="rounded-lg border border-orange-400/25 bg-orange-400/[0.07] px-3 py-1.5 text-xs text-orange-200"
+              >
+                Selesaikan atau batalkan isian ini dulu sebelum mengubah daftar.
+                Tekan Esc untuk keluar tanpa menyimpan.
+              </p>
+            )}
             {lihat && hasil && (
               <div
                 role="status"
@@ -1140,53 +1215,63 @@ function PanelJadwal({
                 placeholder="Contoh: Buat halaman profil"
               />
             </label>
-            <label className="block space-y-1 text-sm text-neutral-300">
+            <label
+              className={
+                "flex grow flex-col gap-1 text-sm text-neutral-300 " +
+                (lihat ? "min-h-[4.25rem]" : "min-h-[4.5rem]")
+              }
+            >
               Deskripsi pekerjaan
               <textarea
                 readOnly={lihat}
                 required
-                rows={lihat ? 2 : 3}
                 value={form.pekerjaan.deskripsi}
                 onChange={ubah("deskripsi")}
-                className={KOLOM_JADWAL + " resize-y"}
+                className={
+                  KOLOM_JADWAL +
+                  (lihat ? " min-h-[2.75rem]" : " min-h-[3rem]") +
+                  " grow resize-none"
+                }
                 placeholder="Jelaskan apa yang perlu dikerjakan..."
               />
             </label>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block space-y-1 text-sm text-neutral-300">
-                Tanggal
-                <input
-                  readOnly={lihat}
-                  required
-                  type="date"
-                  min={lihat ? undefined : hariIni}
-                  value={form.pekerjaan.tanggal}
-                  onChange={ubah("tanggal")}
-                  className={KOLOM_JADWAL}
-                />
-              </label>
-              <label className="block space-y-1 text-sm text-neutral-300">
-                Waktu
-                <input
-                  readOnly={lihat}
-                  required
-                  type="time"
-                  min={waktuMin}
-                  value={form.pekerjaan.waktu}
-                  onChange={ubah("waktu")}
-                  aria-invalid={lewat || undefined}
-                  className={
-                    KOLOM_JADWAL +
-                    (lewat ? " border-red-500/70 focus:border-red-400" : "")
-                  }
-                />
-                {hariIniDipilih && waktuMin && !lewat && (
-                  <span className="block text-xs text-neutral-500">
-                    Hari ini, mulai {waktuMin}
-                  </span>
-                )}
-              </label>
-            </div>
+            {!(lihat && hasil) && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-sm text-neutral-300">
+                  Tanggal
+                  <input
+                    readOnly={lihat}
+                    required
+                    type="date"
+                    min={lihat ? undefined : hariIni}
+                    value={form.pekerjaan.tanggal}
+                    onChange={ubah("tanggal")}
+                    className={KOLOM_JADWAL}
+                  />
+                </label>
+                <label className="block space-y-1 text-sm text-neutral-300">
+                  Waktu
+                  <input
+                    readOnly={lihat}
+                    required
+                    type="time"
+                    min={waktuMin}
+                    value={form.pekerjaan.waktu}
+                    onChange={ubah("waktu")}
+                    aria-invalid={lewat || undefined}
+                    className={
+                      KOLOM_JADWAL +
+                      (lewat ? " border-red-500/70 focus:border-red-400" : "")
+                    }
+                  />
+                  {hariIniDipilih && waktuMin && !lewat && (
+                    <span className="block text-xs text-neutral-500">
+                      Hari ini, mulai {waktuMin}
+                    </span>
+                  )}
+                </label>
+              </div>
+            )}
             {lewat && (
               <p
                 role="alert"
@@ -2774,6 +2859,7 @@ export default function App() {
                 {jadwalTerpasang && (
                   <div className="jadwal-geser h-full">
                     <PanelJadwal
+                      penuh
                       daftar={pekerjaanTerjadwal}
                       form={formJadwal}
                       setForm={setFormJadwal}
