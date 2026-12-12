@@ -506,6 +506,74 @@ function cariEdge() {
   return null;
 }
 
+// Windows tidak mengizinkan proses latar belakang (server yang dinyalakan penjaga) merebut fokus, sehingga
+// jendela Edge sering terbuka tersembunyi di belakang jendela lain atau hanya berkedip di bilah tugas,
+// padahal halamannya sudah termuat dan pekerjaan berjalan. Skrip PowerShell ini mencari jendela utama
+// Edge milik profil jadwal lalu memulihkan, menaikkannya ke paling depan, dan memberinya fokus.
+const SKRIP_KE_DEPAN = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class VibeWin {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, UIntPtr extra);
+}
+"@
+for ($i = 0; $i -lt 40; $i++) {
+  $p = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+    Where-Object { $_.CommandLine -like '*jadwal=1*' -and $_.CommandLine -notlike '*--type=*' } |
+    Select-Object -First 1
+  if ($p) {
+    $h = (Get-Process -Id $p.ProcessId).MainWindowHandle
+    if ($h -ne [IntPtr]::Zero) {
+      [VibeWin]::ShowWindow($h, 9) | Out-Null
+      [VibeWin]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+      [VibeWin]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+      [VibeWin]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null
+      [VibeWin]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 3) | Out-Null
+      [VibeWin]::SetForegroundWindow($h) | Out-Null
+      Write-Output 'ok'
+      exit 0
+    }
+  }
+  Start-Sleep -Milliseconds 500
+}
+Write-Output 'tidak-ditemukan'
+exit 1
+`;
+
+function bawaJendelaJadwalKeDepan() {
+  if (process.platform !== "win32") return;
+  const kode = Buffer.from(SKRIP_KE_DEPAN, "utf16le").toString("base64");
+  const ps = spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-WindowStyle",
+      "Hidden",
+      "-EncodedCommand",
+      kode,
+    ],
+    { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+  );
+  let keluaran = "";
+  ps.stdout.on("data", (d) => (keluaran += d));
+  ps.on("error", (e) =>
+    console.error("Gagal membawa jendela ke depan:", e.message),
+  );
+  ps.on("exit", () =>
+    console.log(
+      keluaran.includes("ok")
+        ? "Jendela jadwal sudah dibawa ke depan."
+        : "Jendela jadwal Edge tidak ditemukan untuk dibawa ke depan.",
+    ),
+  );
+}
+
 function bukaJendelaJadwal() {
   const sekarang = Date.now();
   if (sekarang - terakhirBukaJendela < 60_000) return;
@@ -538,10 +606,15 @@ function bukaJendelaJadwal() {
       console.error("Gagal membuka jendela:", e.message);
       if (jendelaJadwal === anak) jendelaJadwal = null;
     });
-    anak.on("exit", () => {
+    anak.on("exit", (kode) => {
+      console.log(`Jendela jadwal: proses Edge selesai (kode ${kode}).`);
       if (jendelaJadwal === anak) jendelaJadwal = null;
     });
     jendelaJadwal = anak;
+    console.log(
+      `Jendela jadwal dibuka (pid ${anak.pid}), membawanya ke depan...`,
+    );
+    bawaJendelaJadwalKeDepan();
   } catch (e) {
     console.error("Gagal membuka jendela:", e.message);
   }

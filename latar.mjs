@@ -346,7 +346,19 @@ async function buka() {
     }
   }
   // Jendela membawa proyeknya sendiri (?proyek=): beberapa jendela boleh terbuka di proyek berbeda sekaligus.
-  const url = `http://localhost:${PORT_SERVER}${proyek ? `/?proyek=${encodeURIComponent(proyek)}` : ""}`;
+  // Jendela baru memakai tampilan yang sama dengan jendela pertama: bila `vibe-app` menyalakan tampilan Vite
+  // (port 5173) pakai itu, jika tidak pakai berkas build yang disajikan server (port 3000, perlu `npm run build`).
+  const PORT_TAMPILAN = 5173;
+  const pakaiVite = await portAktif(PORT_TAMPILAN);
+  const dasar = `http://localhost:${pakaiVite ? PORT_TAMPILAN : PORT_SERVER}`;
+  if (
+    !pakaiVite &&
+    !fs.existsSync(path.join(APP_DIR, "client", "dist", "index.html"))
+  )
+    console.warn(
+      "Peringatan: client/dist belum ada, jendela baru bisa kosong. Jalankan `npm run build` di folder client.",
+    );
+  const url = `${dasar}${proyek ? `/?proyek=${encodeURIComponent(proyek)}` : ""}`;
   if (!WINDOWS) return console.log(`Server aktif. Buka ${url} di browser.`);
   const edge = cariEdge();
   const anak = edge
