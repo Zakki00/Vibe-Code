@@ -60,6 +60,9 @@ type PekerjaanTerjadwal = {
   deskripsi: string;
   tanggal: string;
   waktu: string;
+  // Model dan effort milik pekerjaan ini. Tidak pernah mengubah pengaturan header Vibe-App.
+  model?: string;
+  effort?: string;
   // Diisi server:
   projectDir?: string;
   status?: StatusJadwal;
@@ -782,6 +785,9 @@ function PanelJadwal({
   onTutup,
   galat,
   folderSaatIni,
+  modelSaatIni,
+  daftarModel,
+  effortSaatIni,
   penuh,
 }: {
   daftar: PekerjaanTerjadwal[];
@@ -793,6 +799,10 @@ function PanelJadwal({
   onTutup: () => void;
   galat: string | null;
   folderSaatIni: string;
+  // Hanya nilai awal pilihan di formulir; pekerjaan menyimpan pilihannya sendiri.
+  modelSaatIni: string;
+  daftarModel: string[];
+  effortSaatIni: string;
   // true bila panel berada di sisi kanan layar lebar: kartu daftar dan kartu isi data masing-masing separuh tinggi panel.
   penuh?: boolean;
 }) {
@@ -831,6 +841,18 @@ function PanelJadwal({
     mengisi &&
     sudahLewat(form.pekerjaan.tanggal, form.pekerjaan.waktu, sekarang);
 
+  const modelForm = form?.pekerjaan.model ?? "";
+  const effortForm = form?.pekerjaan.effort ?? "";
+  const dasarModel = daftarModel.length
+    ? daftarModel
+    : modelSaatIni
+      ? [modelSaatIni]
+      : [];
+  const opsiModel =
+    !modelForm || dasarModel.includes(modelForm)
+      ? dasarModel
+      : [modelForm, ...dasarModel];
+
   // Saat formulir dibuka, gulir ke kartu formulir di bawah daftar.
   useEffect(() => {
     if (!idForm) return;
@@ -842,8 +864,12 @@ function PanelJadwal({
   }, [idForm, modeForm]);
 
   const ubah =
-    (kolom: "judul" | "deskripsi" | "tanggal" | "waktu") =>
-    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    (kolom: "judul" | "deskripsi" | "tanggal" | "waktu" | "model" | "effort") =>
+    (
+      e: ChangeEvent<
+        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      >,
+    ) => {
       if (form)
         setForm({
           ...form,
@@ -870,7 +896,14 @@ function PanelJadwal({
     <div
       className={
         "mx-auto w-full " +
-        (penuh ? "grid h-full grid-rows-[1fr_1fr] gap-3" : "space-y-3")
+        (penuh
+          ? "grid h-full gap-3 " +
+            // Saat mengisi: formulir mengambil tinggi isinya, daftar (terkunci) memakai sisanya dan terpotong,
+            // sehingga panel tidak lebih tinggi dari jendela dan scrollbar tidak muncul.
+            (terkunci
+              ? "grid-rows-[minmax(4.5rem,1fr)_auto]"
+              : "grid-rows-[1fr_1fr]")
+          : "space-y-3")
       }
     >
       {/* Kartu 1: daftar pekerjaan */}
@@ -878,7 +911,9 @@ function PanelJadwal({
         aria-labelledby="schedule-list-title"
         className={
           "overflow-hidden rounded-[1.4rem] border border-neutral-700/80 bg-neutral-900/95 shadow-[0_24px_80px_rgba(0,0,0,0.38)] " +
-          (penuh ? "flex min-h-fit flex-col" : "shrink-0")
+          (penuh
+            ? "flex flex-col " + (terkunci ? "min-h-0" : "min-h-fit")
+            : "shrink-0")
         }
       >
         <header className="relative flex shrink-0 items-center justify-between overflow-hidden border-b border-neutral-700/80 bg-gradient-to-br from-neutral-800 to-neutral-900 px-4 py-3 sm:px-5">
@@ -955,10 +990,15 @@ function PanelJadwal({
             // Scrollbar hanya muncul di dalam daftar ini bila pekerjaan lebih dari 3.
             <ul
               className={
-                "scroll-tipis overflow-y-auto p-0.5 transition-opacity " +
+                (terkunci
+                  ? "overflow-hidden "
+                  : "scroll-tipis overflow-y-auto ") +
+                "p-0.5 transition-opacity " +
                 (penuh
-                  ? "flex min-h-[16.25rem] grow basis-0 flex-col gap-2 "
-                  : "max-h-[14.75rem] space-y-2 ") +
+                  ? (terkunci ? "flex min-h-0 " : "flex min-h-[16.25rem] ") +
+                    "grow basis-0 flex-col gap-2 "
+                  : (terkunci ? "max-h-[15.25rem] " : "max-h-[23rem] ") +
+                    "space-y-2 ") +
                 (terkunci ? "opacity-70" : "")
               }
             >
@@ -975,7 +1015,7 @@ function PanelJadwal({
                       "group relative flex shrink-0 overflow-hidden rounded-lg border pl-5 pr-3 shadow-sm shadow-black/20 transition-colors " +
                       (penuh
                         ? "max-h-[9rem] min-h-[5rem] basis-[calc((100%-1rem)/3)] py-2 "
-                        : "h-[4.5rem] flex-col justify-center ") +
+                        : "h-[7.25rem] py-2 ") +
                       st.kartu +
                       (form?.pekerjaan.id === p.id
                         ? " ring-1 ring-orange-400/70"
@@ -991,8 +1031,7 @@ function PanelJadwal({
                     />
                     <div
                       className={
-                        "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 " +
-                        (penuh ? "grid-rows-[auto_1fr_auto]" : "")
+                        "grid w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr_auto] items-center gap-x-3 gap-y-1"
                       }
                     >
                       <h2
@@ -1115,6 +1154,8 @@ function PanelJadwal({
                 deskripsi: "",
                 tanggal: "",
                 waktu: "",
+                model: modelSaatIni,
+                effort: effortSaatIni,
               })
             }
             className="w-full shrink-0 rounded-xl bg-orange-500 px-4 py-2 font-semibold text-neutral-950 transition-colors hover:bg-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-orange-500"
@@ -1179,15 +1220,6 @@ function PanelJadwal({
               onSimpan();
             }}
           >
-            {terkunci && (
-              <p
-                role="status"
-                className="rounded-lg border border-orange-400/25 bg-orange-400/[0.07] px-3 py-1.5 text-xs text-orange-200"
-              >
-                Selesaikan atau batalkan isian ini dulu sebelum mengubah daftar.
-                Tekan Esc untuk keluar tanpa menyimpan.
-              </p>
-            )}
             {lihat && hasil && (
               <div
                 role="status"
@@ -1250,7 +1282,14 @@ function PanelJadwal({
                   />
                 </label>
                 <label className="block space-y-1 text-sm text-neutral-300">
-                  Waktu
+                  <span>
+                    Waktu
+                    {hariIniDipilih && waktuMin && !lewat && (
+                      <span className="ml-2 text-xs text-neutral-500">
+                        mulai {waktuMin}
+                      </span>
+                    )}
+                  </span>
                   <input
                     readOnly={lihat}
                     required
@@ -1264,11 +1303,55 @@ function PanelJadwal({
                       (lewat ? " border-red-500/70 focus:border-red-400" : "")
                     }
                   />
-                  {hariIniDipilih && waktuMin && !lewat && (
-                    <span className="block text-xs text-neutral-500">
-                      Hari ini, mulai {waktuMin}
-                    </span>
-                  )}
+                </label>
+              </div>
+            )}
+            {!(
+              lihat &&
+              hasil &&
+              !form.pekerjaan.model &&
+              !form.pekerjaan.effort
+            ) && (
+              <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
+                <label className="block space-y-1 text-sm text-neutral-300">
+                  Model
+                  <select
+                    disabled={lihat}
+                    value={modelForm}
+                    onChange={ubah("model")}
+                    title="Model khusus untuk pekerjaan ini. Tidak mengubah pengaturan Vibe-App."
+                    className={
+                      KOLOM_JADWAL +
+                      " py-1.5 font-mono text-xs disabled:opacity-70"
+                    }
+                  >
+                    {!modelForm && <option value="">Ikuti Vibe-App</option>}
+                    {opsiModel.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1 text-sm text-neutral-300">
+                  Effort
+                  <select
+                    disabled={lihat}
+                    value={effortForm}
+                    onChange={ubah("effort")}
+                    title="Tingkat usaha berpikir untuk pekerjaan ini. Tidak mengubah pengaturan Vibe-App."
+                    className={
+                      KOLOM_JADWAL +
+                      " py-1.5 font-mono text-xs disabled:opacity-70"
+                    }
+                  >
+                    {!effortForm && <option value="">Ikuti Vibe-App</option>}
+                    {DAFTAR_EFFORT.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
             )}
@@ -1323,6 +1406,7 @@ function PanelJadwal({
                 <button
                   type="button"
                   onClick={() => setForm(null)}
+                  title={lihat ? undefined : "Esc: keluar tanpa menyimpan"}
                   className={TOMBOL_SEKUNDER}
                 >
                   {lihat ? "Tutup" : "Batal"}
@@ -1433,6 +1517,8 @@ export default function App() {
         deskripsi: p.deskripsi,
         tanggal: p.tanggal,
         waktu: p.waktu,
+        model: p.model ?? "",
+        effort: p.effort ?? "",
       },
     });
   };
@@ -1540,8 +1626,29 @@ export default function App() {
     let tutup = false;
     let timer: number | undefined;
 
+    // ?proyek=... dari `vibe-app` menentukan proyek jendela baru; setelah dibaca dibuang dari alamat agar
+    // perpindahan proyek lewat /project tidak tertimpa saat sambung ulang otomatis.
+    try {
+      const diminta = new URLSearchParams(location.search).get("proyek");
+      if (diminta) {
+        sessionStorage.setItem("vibe-proyek", diminta);
+        history.replaceState(null, "", location.pathname);
+      }
+    } catch {
+      /* abaikan */
+    }
+
     function sambung() {
-      const s = new WebSocket(`ws://${location.host}/ws`);
+      // Proyek jendela ini: diingat per jendela (sessionStorage) agar sambung ulang otomatis tidak kembali ke proyek bawaan.
+      let proyekJendela = "";
+      try {
+        proyekJendela = sessionStorage.getItem("vibe-proyek") || "";
+      } catch {
+        /* sessionStorage tidak tersedia */
+      }
+      const s = new WebSocket(
+        `ws://${location.host}/ws${proyekJendela ? `?proyek=${encodeURIComponent(proyekJendela)}` : ""}`,
+      );
       ws.current = s;
       s.onopen = () => {
         setTerhubung(true);
@@ -1560,6 +1667,11 @@ export default function App() {
 
         if (m.type === "init") {
           setProjectPath(m.project);
+          try {
+            if (m.project) sessionStorage.setItem("vibe-proyek", m.project);
+          } catch {
+            /* abaikan */
+          }
           setDaftarModel(m.models ?? []);
           setAplikasiSendiri(!!m.aplikasiSendiri);
           // Izinkan Semua disimpan di server agar sama di semua jendela (alamat/profil browser berbeda tidak berbagi localStorage).
@@ -1711,6 +1823,8 @@ export default function App() {
             if (d.ok) {
               setFormJadwal(null);
               setGalatJadwal(null);
+              // Peringatan lunak: jadwal tetap tersimpan, hanya memberi tahu bahwa pekerjaan akan menunggu giliran.
+              if (d.peringatan) info(d.peringatan);
             } else setGalatJadwal(d.galat ?? "Gagal menyimpan jadwal.");
           }
           if (m.command === "jadwal_riwayat") {
@@ -1742,6 +1856,14 @@ export default function App() {
             if (d.success) {
               setProjectPath(d.path);
               setAplikasiSendiri(!!d.aplikasiSendiri);
+              // Pekerjaan terjadwal hanya menampilkan proyeknya sementara; proyek jendela tidak berubah.
+              if (!d.jadwal) {
+                try {
+                  sessionStorage.setItem("vibe-proyek", d.path);
+                } catch {
+                  /* abaikan */
+                }
+              }
             } else
               info(
                 d.sibuk
@@ -2461,7 +2583,13 @@ export default function App() {
             </main>
 
             {tampilanJadwal && !layarLebar && (
-              <main className="scroll-tipis relative min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,rgba(234,88,12,0.09),transparent_55%)] px-4 py-8 sm:px-6 lg:py-12">
+              <main
+                style={formJadwal ? { scrollbarWidth: "none" } : undefined}
+                className={
+                  "scroll-tipis relative min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,rgba(234,88,12,0.09),transparent_55%)] px-4 py-8 sm:px-6 lg:py-12 " +
+                  (formJadwal ? "[&::-webkit-scrollbar]:hidden" : "")
+                }
+              >
                 <div className="jadwal-naik mx-auto w-full max-w-4xl">
                   <PanelJadwal
                     daftar={pekerjaanTerjadwal}
@@ -2473,6 +2601,9 @@ export default function App() {
                     onTutup={tutupJadwal}
                     galat={galatJadwal}
                     folderSaatIni={projectPath}
+                    modelSaatIni={model}
+                    daftarModel={daftarModel}
+                    effortSaatIni={effort}
                   />
                 </div>
               </main>
@@ -2856,7 +2987,13 @@ export default function App() {
                   : "w-0 border-l-0 opacity-0")
               }
             >
-              <div className="scroll-tipis h-full w-[min(44vw,560px)] overflow-y-auto p-3 xl:p-4">
+              <div
+                style={formJadwal ? { scrollbarWidth: "none" } : undefined}
+                className={
+                  "scroll-tipis h-full w-[min(44vw,560px)] overflow-y-auto p-3 xl:p-4 " +
+                  (formJadwal ? "[&::-webkit-scrollbar]:hidden" : "")
+                }
+              >
                 {jadwalTerpasang && (
                   <div className="jadwal-geser h-full">
                     <PanelJadwal
@@ -2870,6 +3007,9 @@ export default function App() {
                       onTutup={tutupJadwal}
                       galat={galatJadwal}
                       folderSaatIni={projectPath}
+                      modelSaatIni={model}
+                      daftarModel={daftarModel}
+                      effortSaatIni={effort}
                     />
                   </div>
                 )}

@@ -83,8 +83,16 @@ async function sinkronkan() {
 function pilihProyekDue(jobs) {
   const now = Date.now();
   return jobs
-    .filter((j) => AKTIF.includes(j.status) && (j.status !== "menunggu" || now >= waktuJalan(j) - SIAGA_MS))
-    .sort((a, b) => (a.status === "antre" ? 0 : 1) - (b.status === "antre" ? 0 : 1) || waktuJalan(a) - waktuJalan(b))[0]?.projectDir;
+    .filter(
+      (j) =>
+        AKTIF.includes(j.status) &&
+        (j.status !== "menunggu" || now >= waktuJalan(j) - SIAGA_MS),
+    )
+    .sort(
+      (a, b) =>
+        (a.status === "antre" ? 0 : 1) - (b.status === "antre" ? 0 : 1) ||
+        waktuJalan(a) - waktuJalan(b),
+    )[0]?.projectDir;
 }
 
 // ---------- menyalakan dan mematikan proses ----------
@@ -156,8 +164,9 @@ function nyalakanRouter() {
   ]);
 }
 
-const nyalakanServer = async () => {
-  const projectDir = pilihProyekDue(await sinkronkan());
+const nyalakanServer = async (proyekPilihan) => {
+  // Dari `buka`: proyek tempat pengguna mengetik vibe-app. Dari penjaga: proyek yang jadwalnya jatuh tempo.
+  const projectDir = proyekPilihan ?? pilihProyekDue(await sinkronkan());
   if (!projectDir) return;
   // VIBE_PROJECT_DIR hanya proyek awal tampilan server. Pekerjaan proyek lain tetap dijalankan di konteks
   // proyeknya sendiri oleh server, tanpa memindahkan proyek sesi biasa.
@@ -286,7 +295,8 @@ function jalan() {
       }
     };
     // Galat sesaat (berkas terkunci, disk sibuk) tidak boleh mematikan penjaga atau menjadi unhandled rejection.
-    const aman = () => periksa().catch((e) => catat(`Pemeriksaan jadwal gagal: ${e.message}`));
+    const aman = () =>
+      periksa().catch((e) => catat(`Pemeriksaan jadwal gagal: ${e.message}`));
     aman();
     setInterval(aman, TIK_MS);
   });
@@ -306,7 +316,18 @@ function cariEdge() {
   return null;
 }
 
+// Proyek yang diminta pengguna: argumen ke-3 (`node latar.mjs buka <jalur>`), atau folder terminal saat ini.
+function proyekDiminta() {
+  const p = path.resolve(process.argv[3] || process.cwd());
+  try {
+    return fs.statSync(p).isDirectory() ? p : null;
+  } catch {
+    return null;
+  }
+}
+
 async function buka() {
+  const proyek = proyekDiminta();
   if (!(await portAktif(PORT_KUNCI)))
     spawn(process.execPath, [SKRIP, "jalan"], {
       detached: true,
@@ -316,7 +337,7 @@ async function buka() {
   if (!(await portAktif(PORT_ROUTER))) nyalakanRouter();
   if (!(await portAktif(PORT_SERVER))) {
     console.log("Server belum berjalan, menyalakan...");
-    await nyalakanServer();
+    await nyalakanServer(proyek);
     for (let i = 0; i < 60 && !(await portAktif(PORT_SERVER)); i++)
       await new Promise((r) => setTimeout(r, 500));
     if (!(await portAktif(PORT_SERVER))) {
@@ -324,7 +345,8 @@ async function buka() {
       process.exit(1);
     }
   }
-  const url = `http://localhost:${PORT_SERVER}`;
+  // Jendela membawa proyeknya sendiri (?proyek=): beberapa jendela boleh terbuka di proyek berbeda sekaligus.
+  const url = `http://localhost:${PORT_SERVER}${proyek ? `/?proyek=${encodeURIComponent(proyek)}` : ""}`;
   if (!WINDOWS) return console.log(`Server aktif. Buka ${url} di browser.`);
   const edge = cariEdge();
   const anak = edge
@@ -336,7 +358,9 @@ async function buka() {
       });
   anak.on("error", (e) => console.error("Gagal membuka jendela:", e.message));
   anak.unref();
-  console.log(`Vibe-App dibuka (${url}). Server tidak dimulai ulang.`);
+  console.log(
+    `Vibe-App dibuka (${url})${proyek ? `. Proyek: ${proyek}` : ""}.`,
+  );
 }
 
 // ---------- pasang / lepas ----------
@@ -450,7 +474,9 @@ async function status() {
         encoding: "utf-8",
       }).status === 0
     : false;
-  const menunggu = (await jadwalStore.bacaSemua(await daftarProyek())).filter((j) => AKTIF.includes(j.status)).length;
+  const menunggu = (await jadwalStore.bacaSemua(await daftarProyek())).filter(
+    (j) => AKTIF.includes(j.status),
+  ).length;
   console.log(`Penjaga jadwal  : ${penjaga ? "berjalan" : "mati"}`);
   console.log(
     `Server Vibe-App : ${server ? "aktif" : "mati"} (port ${PORT_SERVER})`,
