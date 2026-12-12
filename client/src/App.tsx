@@ -1626,13 +1626,19 @@ export default function App() {
     let tutup = false;
     let timer: number | undefined;
 
-    // ?proyek=... dari `vibe-app` menentukan proyek jendela baru; setelah dibaca dibuang dari alamat agar
-    // perpindahan proyek lewat /project tidak tertimpa saat sambung ulang otomatis.
+    // ?proyek=... dari `vibe-app` menentukan proyek jendela baru; ?jadwal=1 menandai jendela
+    // otomatis agar pekerjaan terjadwal tidak mengambil alih jendela yang sedang dipakai pengguna.
+    const jendelaOtomatisJadwal =
+      new URLSearchParams(location.search).get("jadwal") === "1";
     try {
       const diminta = new URLSearchParams(location.search).get("proyek");
       if (diminta) {
         sessionStorage.setItem("vibe-proyek", diminta);
-        history.replaceState(null, "", location.pathname);
+        history.replaceState(
+          null,
+          "",
+          `${location.pathname}${jendelaOtomatisJadwal ? "?jadwal=1" : ""}`,
+        );
       }
     } catch {
       /* abaikan */
@@ -1646,8 +1652,12 @@ export default function App() {
       } catch {
         /* sessionStorage tidak tersedia */
       }
+      const parameterJendela = new URLSearchParams();
+      if (jendelaOtomatisJadwal) parameterJendela.set("jadwal", "1");
+      if (proyekJendela) parameterJendela.set("proyek", proyekJendela);
+      const queryJendela = parameterJendela.toString();
       const s = new WebSocket(
-        `ws://${location.host}/ws${proyekJendela ? `?proyek=${encodeURIComponent(proyekJendela)}` : ""}`,
+        `ws://${location.host}/ws${queryJendela ? `?${queryJendela}` : ""}`,
       );
       ws.current = s;
       s.onopen = () => {

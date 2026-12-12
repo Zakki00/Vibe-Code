@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node start.mjs",
-    "test": "node --test scheduler.test.mjs jadwal.integrasi.test.mjs"
+    "test": "node --test scheduler.test.mjs jadwal.integrasi.test.mjs test/jadwal-store.test.mjs"
   },
   "keywords": [],
   "author": "",

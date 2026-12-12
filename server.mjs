@@ -308,6 +308,8 @@ const wss = new WebSocketServer({
 // terpisah dari tombol "Izinkan Semua" di sesi biasa (lihat canUseTool di jalankanPertanyaan).
 const sibukWs = new Set(); // koneksi yang sedang menjalankan permintaan asisten (per koneksi, bukan flag global)
 let sinkronBerjalan = false;
+let terakhirDibawaKeDepan = ""; // pekerjaan terakhir yang jendelanya sudah dinaikkan ke depan
+const klienJendelaJadwal = new Set(); // koneksi dari jendela khusus yang dibuka otomatis untuk jadwal
 const semuaPenjadwal = new Set(); // satu Penjadwal (tampilan jadwal) per jendela yang tersambung
 
 async function daftarProyekJadwal() {
@@ -387,17 +389,24 @@ async function sinkronJadwalGlobal() {
           (a.dibuat ?? 0) - (b.dibuat ?? 0),
       )[0];
     if (!berikut) return;
-    if (wss.clients.size === 0) return bukaJendelaJadwal();
-    const klien = [...wss.clients].find(
+    // Kerjakan lewat jendela jadwal otomatis, bukan jendela Vibe-App yang sedang dipakai pengguna.
+    // Jika tidak ada jendela khusus yang tersambung, buka satu; koneksinya akan meminta antrean lagi saat siap.
+    const klienJadwal = [...klienJendelaJadwal].find(
       (c) => c.readyState === 1 && !sibukWs.has(c),
     );
-    if (klien)
-      klien.send(
-        JSON.stringify({
-          type: "jadwal_mulai",
-          job: { id: berikut.id, projectDir: berikut.projectDir },
-        }),
-      );
+    if (!klienJadwal) return bukaJendelaJadwal();
+    klienJadwal.send(
+      JSON.stringify({
+        type: "jadwal_mulai",
+        job: { id: berikut.id, projectDir: berikut.projectDir },
+      }),
+    );
+    // Naikkan jendela khusus ke depan agar pengguna melihat pekerjaan berjalan.
+    const kunciJob = `${berikut.projectDir}|${berikut.id}`;
+    if (kunciJob !== terakhirDibawaKeDepan) {
+      terakhirDibawaKeDepan = kunciJob;
+      bawaJendelaJadwalKeDepan();
+    }
   } finally {
     sinkronBerjalan = false;
   }
@@ -550,21 +559,12 @@ function bawaJendelaJadwalKeDepan() {
   const kode = Buffer.from(SKRIP_KE_DEPAN, "utf16le").toString("base64");
   const ps = spawn(
     "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-WindowStyle",
-      "Hidden",
-      "-EncodedCommand",
-      kode,
-    ],
+    ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", kode],
     { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
   );
   let keluaran = "";
   ps.stdout.on("data", (d) => (keluaran += d));
-  ps.on("error", (e) =>
-    console.error("Gagal membawa jendela ke depan:", e.message),
-  );
+  ps.on("error", (e) => console.error("Gagal membawa jendela ke depan:", e.message));
   ps.on("exit", () =>
     console.log(
       keluaran.includes("ok")
@@ -611,9 +611,7 @@ function bukaJendelaJadwal() {
       if (jendelaJadwal === anak) jendelaJadwal = null;
     });
     jendelaJadwal = anak;
-    console.log(
-      `Jendela jadwal dibuka (pid ${anak.pid}), membawanya ke depan...`,
-    );
+    console.log(`Jendela jadwal dibuka (pid ${anak.pid}), membawanya ke depan...`);
     bawaJendelaJadwalKeDepan();
   } catch (e) {
     console.error("Gagal membuka jendela:", e.message);
@@ -723,6 +721,15 @@ async function periksaIdle() {
 setInterval(() => periksaIdle().catch(() => {}), TIK_IDLE_MS).unref();
 
 wss.on("connection", (ws, req) => {
+  // Hanya jendela yang dibuka otomatis dengan ?jadwal=1 yang menerima pekerjaan terjadwal.
+  let jendelaOtomatisJadwal = false;
+  try {
+    jendelaOtomatisJadwal =
+      new URL(req.url ?? "/", "http://localhost").searchParams.get("jadwal") === "1";
+  } catch {
+    /* alamat tidak valid: jendela biasa */
+  }
+  if (jendelaOtomatisJadwal) klienJendelaJadwal.add(ws);
   // Proyek SETIAP jendela terpisah: ctx.dir dibaca lewat projDir() oleh semua helper sesi/riwayat/jadwal.
   const ctx = { dir: PROJECT_DIR };
   const penjadwal = new Penjadwal({
@@ -785,6 +792,7 @@ wss.on("connection", (ws, req) => {
     tolakSemuaIzin();
     sedangJalan?.abort();
     sibukWs.delete(ws);
+    klienJendelaJadwal.delete(ws);
     semuaPenjadwal.delete(penjadwal);
   });
 
