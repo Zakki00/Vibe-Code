@@ -391,10 +391,15 @@ async function sinkronJadwalGlobal() {
     if (!berikut) return;
     // Kerjakan lewat jendela jadwal otomatis, bukan jendela Vibe-App yang sedang dipakai pengguna.
     // Jika tidak ada jendela khusus yang tersambung, buka satu; koneksinya akan meminta antrean lagi saat siap.
-    const klienJadwal = [...klienJendelaJadwal].find(
-      (c) => c.readyState === 1 && !sibukWs.has(c),
+    const tersambung = [...klienJendelaJadwal].filter(
+      (c) => c.readyState === 1,
     );
-    if (!klienJadwal) return bukaJendelaJadwal();
+    const klienJadwal = tersambung.find((c) => !sibukWs.has(c));
+    if (!klienJadwal) {
+      // Buka jendela baru hanya bila TIDAK ada jendela jadwal yang tersambung; kalau ada tetapi sibuk, tunggu.
+      if (tersambung.length === 0) bukaJendelaJadwal();
+      return;
+    }
     klienJadwal.send(
       JSON.stringify({
         type: "jadwal_mulai",
@@ -503,6 +508,7 @@ let jendelaJadwal = null; // ChildProcess Edge, hanya bila dibuka oleh server
 let terakhirBukaJendela = 0;
 
 function cariEdge() {
+  if (process.env.VIBE_EDGE_PATH) return process.env.VIBE_EDGE_PATH; // untuk uji
   const dasar = [
     process.env["PROGRAMFILES(X86)"],
     process.env.PROGRAMFILES,
@@ -559,12 +565,21 @@ function bawaJendelaJadwalKeDepan() {
   const kode = Buffer.from(SKRIP_KE_DEPAN, "utf16le").toString("base64");
   const ps = spawn(
     "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", kode],
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-WindowStyle",
+      "Hidden",
+      "-EncodedCommand",
+      kode,
+    ],
     { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
   );
   let keluaran = "";
   ps.stdout.on("data", (d) => (keluaran += d));
-  ps.on("error", (e) => console.error("Gagal membawa jendela ke depan:", e.message));
+  ps.on("error", (e) =>
+    console.error("Gagal membawa jendela ke depan:", e.message),
+  );
   ps.on("exit", () =>
     console.log(
       keluaran.includes("ok")
@@ -574,13 +589,21 @@ function bawaJendelaJadwalKeDepan() {
   );
 }
 
+// Setelah membuka jendela, server menunggu sekian lama sampai jendelanya tersambung (WebSocket ?jadwal=1).
+// Yang menentukan "jendela sudah ada" adalah KONEKSI itu, bukan proses Edge: menutup jendela tidak selalu
+// mematikan proses Edge-nya (mode latar belakang Edge), jadi proses yang masih hidup tidak berarti ada jendela.
+const TUNGGU_JENDELA_MS = Number(process.env.VIBE_JENDELA_TUNGGU_MS) || 30_000;
+
 function bukaJendelaJadwal() {
   const sekarang = Date.now();
-  if (sekarang - terakhirBukaJendela < 60_000) return;
-  if (jendelaJadwal) return; // sudah dibuka, sedang memuat
+  if (sekarang - terakhirBukaJendela < TUNGGU_JENDELA_MS) return; // baru dibuka, beri waktu memuat
+  if (terakhirBukaJendela > 0)
+    console.log(
+      `Belum ada jendela jadwal yang tersambung setelah ${Math.round((sekarang - terakhirBukaJendela) / 1000)} dtk; membuka lagi.`,
+    );
   terakhirBukaJendela = sekarang;
   const url = `http://localhost:${PORT}/?jadwal=1`;
-  if (process.platform !== "win32") {
+  if (process.platform !== "win32" && !process.env.VIBE_EDGE_PATH) {
     console.log("Pekerjaan terjadwal menunggu. Buka", url);
     return;
   }
@@ -611,7 +634,9 @@ function bukaJendelaJadwal() {
       if (jendelaJadwal === anak) jendelaJadwal = null;
     });
     jendelaJadwal = anak;
-    console.log(`Jendela jadwal dibuka (pid ${anak.pid}), membawanya ke depan...`);
+    console.log(
+      `Jendela jadwal dibuka (pid ${anak.pid}), membawanya ke depan...`,
+    );
     bawaJendelaJadwalKeDepan();
   } catch (e) {
     console.error("Gagal membuka jendela:", e.message);
@@ -725,7 +750,8 @@ wss.on("connection", (ws, req) => {
   let jendelaOtomatisJadwal = false;
   try {
     jendelaOtomatisJadwal =
-      new URL(req.url ?? "/", "http://localhost").searchParams.get("jadwal") === "1";
+      new URL(req.url ?? "/", "http://localhost").searchParams.get("jadwal") ===
+      "1";
   } catch {
     /* alamat tidak valid: jendela biasa */
   }
