@@ -3,39 +3,560 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Halaman Test</title>
+  <meta name="description" content="Halaman demo interaktif untuk menguji HTML, CSS, dan JavaScript.">
+  <title>Ruang Uji — Demo Interaktif</title>
   <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #68748a;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #e3e8f0;
+      --blue: #4263eb;
+      --blue-dark: #3451cc;
+      --green: #16845b;
+      --red: #c2414b;
+      --shadow: 0 20px 55px rgb(30 47 75 / 9%);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       min-height: 100vh;
       margin: 0;
-      display: grid;
-      place-items: center;
-      background: #f3f4f6;
-      color: #1f2937;
-      font-family: Arial, sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
     }
-    main {
-      padding: 2rem;
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .page {
+      width: min(100% - 32px, 960px);
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 15px;
+      font-weight: 750;
+      letter-spacing: .01em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
       border-radius: 12px;
-      background: white;
-      box-shadow: 0 8px 24px rgb(0 0 0 / 10%);
+      background: var(--blue);
+      color: white;
+      font-size: 20px;
+    }
+
+    .environment {
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .hero {
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 6vw, 48px);
+      letter-spacing: -.045em;
+      line-height: 1.1;
+    }
+
+    .intro {
+      max-width: 650px;
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(240px, .8fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+    }
+
+    .task-card {
+      padding: 24px;
+    }
+
+    .card-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: -.02em;
+    }
+
+    .subheading {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .count {
+      min-width: 30px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 750;
       text-align: center;
     }
-    button {
-      padding: 0.65rem 1rem;
+
+    .task-form {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .task-input {
+      width: 100%;
+      min-width: 0;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: none;
+      background: #fbfcfe;
+    }
+
+    .task-input:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgb(66 99 235 / 14%);
+    }
+
+    .primary-button {
+      flex: 0 0 auto;
+      padding: 10px 15px;
       border: 0;
-      border-radius: 8px;
-      background: #2563eb;
-      color: white;
+      border-radius: 10px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      transition: background .18s ease, transform .18s ease;
+    }
+
+    .primary-button:hover {
+      background: var(--blue-dark);
+      transform: translateY(-1px);
+    }
+
+    .task-list {
+      display: grid;
+      gap: 9px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      animation: appear .22s ease both;
+    }
+
+    @keyframes appear {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .task-check {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--green);
       cursor: pointer;
+    }
+
+    .task-label {
+      flex: 1;
+      overflow-wrap: anywhere;
+    }
+
+    .task-item.is-done .task-label {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+
+    .delete-button {
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .delete-button:hover {
+      background: #fff0f0;
+      color: var(--red);
+    }
+
+    .empty-state {
+      padding: 24px 12px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+    }
+
+    .side-column {
+      display: grid;
+      gap: 20px;
+    }
+
+    .info-card {
+      padding: 22px;
+    }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-top: 15px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 4px #e5f6ef;
+    }
+
+    .clock {
+      margin: 18px 0 2px;
+      font-size: 32px;
+      font-weight: 750;
+      letter-spacing: -.04em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .date-label {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .check-list {
+      display: grid;
+      gap: 12px;
+      margin: 17px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .check-icon {
+      color: var(--green);
+      font-weight: 800;
+    }
+
+    .footer {
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .notice {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      max-width: calc(100vw - 40px);
+      padding: 12px 16px;
+      border-radius: 11px;
+      background: var(--ink);
+      color: white;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity .2s ease, transform .2s ease;
+    }
+
+    .notice.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 700px) {
+      .page {
+        padding-top: 28px;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .side-column {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 460px) {
+      .topbar {
+        align-items: flex-start;
+      }
+
+      .environment {
+        font-size: 10px;
+      }
+
+      .task-card,
+      .info-card {
+        padding: 18px;
+      }
+
+      .side-column {
+        grid-template-columns: 1fr;
+      }
+
+      .task-form {
+        align-items: stretch;
+      }
+
+      .primary-button {
+        padding-inline: 12px;
+      }
     }
   </style>
 </head>
 <body>
-  <main>
-    <h1>Halaman Test</h1>
-    <p>File HTML ini dibuat untuk keperluan testing.</p>
-    <button type="button" onclick="alert('Test berhasil!')">Coba</button>
-  </main>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>Ruang Uji</span>
+      </div>
+      <span class="environment">DEMO • HTML / CSS / JS</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">Halaman latihan</p>
+        <h1 id="page-title">Satu halaman, banyak hal untuk dicoba.</h1>
+        <p class="intro">Contoh halaman mandiri untuk melihat proses pembuatan antarmuka, mencoba interaksi sederhana, dan menguji tampilan responsif.</p>
+      </section>
+
+      <div class="layout">
+        <section class="card task-card" aria-labelledby="task-title">
+          <div class="card-heading">
+            <div>
+              <h2 id="task-title">Daftar percobaan</h2>
+              <p class="subheading">Tambahkan aktivitas lalu tandai saat selesai.</p>
+            </div>
+            <span class="count" id="task-count" aria-label="Jumlah tugas">0</span>
+          </div>
+
+          <form class="task-form" id="task-form">
+            <label class="visually-hidden" for="task-input">Tulis aktivitas baru</label>
+            <input class="task-input" id="task-input" type="text" placeholder="Contoh: periksa tombol..." maxlength="80" autocomplete="off">
+            <button class="primary-button" type="submit">Tambah</button>
+          </form>
+
+          <ul class="task-list" id="task-list" aria-live="polite"></ul>
+          <p class="empty-state" id="empty-state">Belum ada aktivitas. Tambahkan sesuatu untuk memulai.</p>
+        </section>
+
+        <aside class="side-column" aria-label="Informasi halaman">
+          <section class="card info-card">
+            <h2>Status halaman</h2>
+            <div class="status-line">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="status-text">Semua komponen siap</span>
+            </div>
+            <p class="clock" id="clock">--:--:--</p>
+            <p class="date-label" id="date-label">Memuat tanggal...</p>
+          </section>
+
+          <section class="card info-card">
+            <h2>Yang bisa dicoba</h2>
+            <ul class="check-list">
+              <li><span class="check-icon">✓</span><span>Tambah aktivitas</span></li>
+              <li><span class="check-icon">✓</span><span>Tandai selesai</span></li>
+              <li><span class="check-icon">✓</span><span>Hapus aktivitas</span></li>
+              <li><span class="check-icon">✓</span><span>Coba layar kecil</span></li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="footer">File demo lokal • Tidak mengirim data ke mana pun</footer>
+  </div>
+
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+  <script>
+    const form = document.querySelector('#task-form');
+    const input = document.querySelector('#task-input');
+    const list = document.querySelector('#task-list');
+    const count = document.querySelector('#task-count');
+    const emptyState = document.querySelector('#empty-state');
+    const notice = document.querySelector('#notice');
+    const clock = document.querySelector('#clock');
+    const dateLabel = document.querySelector('#date-label');
+    const statusText = document.querySelector('#status-text');
+
+    let noticeTimer;
+
+    function showNotice(message) {
+      notice.textContent = message;
+      notice.classList.add('is-visible');
+      window.clearTimeout(noticeTimer);
+      noticeTimer = window.setTimeout(() => {
+        notice.classList.remove('is-visible');
+      }, 2400);
+    }
+
+    function updateCount() {
+      const total = list.querySelectorAll('.task-item').length;
+      count.textContent = String(total);
+      emptyState.hidden = total > 0;
+      statusText.textContent = total === 0
+        ? 'Semua komponen siap'
+        : `${total} aktivitas dalam daftar`;
+    }
+
+    function createTask(label) {
+      const item = document.createElement('li');
+      item.className = 'task-item';
+
+      const checkbox = document.createElement('input');
+      checkbox.className = 'task-check';
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('aria-label', `Tandai ${label} selesai`);
+
+      const text = document.createElement('span');
+      text.className = 'task-label';
+      text.textContent = label;
+
+      const removeButton = document.createElement('button');
+      removeButton.className = 'delete-button';
+      removeButton.type = 'button';
+      removeButton.textContent = 'Hapus';
+      removeButton.setAttribute('aria-label', `Hapus ${label}`);
+
+      checkbox.addEventListener('change', () => {
+        item.classList.toggle('is-done', checkbox.checked);
+        showNotice(checkbox.checked ? 'Aktivitas ditandai selesai.' : 'Tanda selesai dibatalkan.');
+      });
+
+      removeButton.addEventListener('click', () => {
+        item.remove();
+        updateCount();
+        showNotice('Aktivitas dihapus dari daftar.');
+      });
+
+      item.append(checkbox, text, removeButton);
+      return item;
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+
+      if (!value) {
+        input.focus();
+        showNotice('Tulis aktivitas terlebih dahulu.');
+        return;
+      }
+
+      list.append(createTask(value));
+      input.value = '';
+      input.focus();
+      updateCount();
+      showNotice('Aktivitas berhasil ditambahkan.');
+    });
+
+    function updateClock() {
+      const now = new Date();
+      clock.textContent = new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }).format(now);
+
+      dateLabel.textContent = new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      }).format(now);
+    }
+
+    updateCount();
+    updateClock();
+    window.setInterval(updateClock, 1000);
+  </script>
 </body>
 </html>

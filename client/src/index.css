@@ -908,3 +908,75 @@ body,
         animation: none;
     }
 }
+
+/* Penanda timeline: ring dan titik dipusatkan oleh grid agar tidak bergantung offset manual. */
+.tl-marker-anchor {
+    position: absolute;
+    left: -24px;
+    top: 4px;
+    width: 16px;
+    height: 16px;
+}
+
+.tl-marker {
+    position: relative;
+    display: grid;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+}
+
+.tl-ring {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid var(--tl-warna);
+    background: #171717;
+}
+
+.tl-dot {
+    position: relative;
+    z-index: 1;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tl-warna);
+}
+
+.tl-marker-anchor.is-done {
+    --tl-warna: #10b981;
+}
+
+.tl-marker-anchor.is-active {
+    --tl-warna: #34d399;
+}
+
+.tl-marker-anchor.is-error {
+    --tl-warna: #ef4444;
+}
+
+/* Sedang memproses: titik oranye diam, hanya cincin yang berputar. */
+.tl-marker-running {
+    --tl-warna: #f97316;
+}
+
+.tl-marker-running .tl-ring {
+    border-color: rgba(249, 115, 22, 0.25);
+    border-top-color: #f97316;
+    background: transparent;
+    animation: tl-spin 0.9s linear infinite;
+}
+
+
+@keyframes tl-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Denyut halus hanya pada cincin (bukan seluruh kotak penanda). */
+.tl-marker-anchor.is-active .tl-ring {
+    animation: activity-ring-pulse 1.8s ease-out infinite;
+}

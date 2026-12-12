@@ -2567,8 +2567,12 @@ export default function App() {
 
                 {sibuk && (
                   <div className="flex items-center gap-2 text-sm text-neutral-400">
-                    <span className="relative flex h-4 w-4 shrink-0 items-center justify-center animate-spin rounded-full border-2 border-orange-500/40 border-t-orange-500">
-                      <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                    <span
+                      aria-hidden="true"
+                      className="tl-marker tl-marker-running"
+                    >
+                      <span className="tl-ring" />
+                      <span className="tl-dot" />
                     </span>
                     <span>
                       {label}... ({formatDurasi(detik)})
@@ -3099,33 +3103,24 @@ const DaftarItem = memo(function DaftarItem({
               <span
                 aria-hidden="true"
                 className={
-                  "absolute left-[7px] top-3 bottom-[-1.75rem] w-px origin-top " +
+                  "absolute left-[7px] top-3 bottom-[-1.75rem] w-0.5 origin-top " +
                   (m.galat ? "bg-red-500/50" : "bg-emerald-500/50") +
                   (m.selesai ? "" : " activity-connector-active")
                 }
               />
             )}
-            <div className="relative flex min-h-6 items-center gap-2">
+            <div className="relative flex h-6 items-center gap-2">
               <span
+                aria-hidden="true"
                 className={
-                  "absolute -left-6 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full border-2 " +
-                  (m.galat
-                    ? "border-red-500 bg-neutral-900"
-                    : m.selesai
-                      ? "border-emerald-500 bg-neutral-900"
-                      : "border-emerald-400 bg-neutral-900 activity-ring-active")
+                  "tl-marker-anchor " +
+                  (m.galat ? "is-error" : m.selesai ? "is-done" : "is-active")
                 }
               >
-                <span
-                  className={
-                    "h-2 w-2 rounded-full " +
-                    (m.galat
-                      ? "bg-red-500"
-                      : m.selesai
-                        ? "bg-emerald-500"
-                        : "bg-emerald-400")
-                  }
-                />
+                <span className="tl-marker">
+                  <span className="tl-ring" />
+                  <span className="tl-dot" />
+                </span>
               </span>
               <span className="font-semibold">{m.ringkas}</span>
             </div>
