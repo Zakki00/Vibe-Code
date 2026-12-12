@@ -1484,6 +1484,9 @@ export default function App() {
   const [galatJadwal, setGalatJadwal] = useState<string | null>(null);
   const formAktifRef = useRef(false);
   formAktifRef.current = formJadwal !== null;
+  // Jendela yang dibuka otomatis untuk jadwal (?jadwal=1) menampilkan panel "Pekerjaan terjadwal" begitu
+  // daftar pertama tiba; ref ini mencegah panel dibuka paksa lagi bila pengguna sudah menutupnya.
+  const panelJadwalAwalRef = useRef(false);
   const layarLebar = useLayarLebar(1200);
   const layarLebarRef = useRef(layarLebar);
   layarLebarRef.current = layarLebar;
@@ -1784,7 +1787,13 @@ export default function App() {
           setIzin(null);
           mulaiResponsRef.current = 0;
         }
-        if (m.type === "jadwal_daftar") setPekerjaanTerjadwal(m.jobs ?? []);
+        if (m.type === "jadwal_daftar") {
+          setPekerjaanTerjadwal(m.jobs ?? []);
+          if (jendelaOtomatisJadwal && !panelJadwalAwalRef.current) {
+            panelJadwalAwalRef.current = true;
+            setTampilanJadwal(true);
+          }
+        }
         if (m.type === "latar" && m.pesan) info(m.pesan);
         if (m.type === "jadwal_mulai") {
           // Pekerjaan jatuh tempo: ambil. Server menolak bila jendela ini sedang sibuk dan menawarkan lagi nanti.
@@ -1803,8 +1812,11 @@ export default function App() {
           setDetik(0);
           setSibuk(true);
           dekatBawah.current = true;
-          // Tampilkan chat agar jalannya pekerjaan terlihat, kecuali pengguna sedang mengisi formulir.
-          if (!formAktifRef.current) setTampilanJadwal(false);
+          // Jendela jadwal otomatis menampilkan panel "Pekerjaan terjadwal" (di layar lebar chat tetap terlihat
+          // di sebelahnya; di layar sempit tekan Tutup/Esc untuk melihat chat). Jendela biasa tetap menampilkan chat
+          // agar jalannya pekerjaan terlihat, kecuali pengguna sedang mengisi formulir.
+          if (jendelaOtomatisJadwal) setTampilanJadwal(true);
+          else if (!formAktifRef.current) setTampilanJadwal(false);
         }
         if (m.type === "jadwal_selesai") {
           const hasil = m.status === "selesai" ? "selesai" : "gagal";
