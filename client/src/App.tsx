@@ -72,6 +72,17 @@ type PekerjaanTerjadwal = {
   adaRiwayat?: boolean; // ada riwayat percakapan yang bisa dilihat (pekerjaan selesai/gagal)
 };
 // Gaya per status. Mendatang = kuning-oranye, Berhasil = hijau, Gagal = merah.
+// Jendela jadwal yang ditanam sebagai panel kanan di jendela Vibe-App biasa (?jadwal=1&sisip=1): header disembunyikan
+// dan daftar jadwal tidak dibuka otomatis, karena yang ditampilkan adalah chat pekerjaan yang sedang berjalan.
+const MODE_SISIP = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    return q.get("jadwal") === "1" && q.get("sisip") === "1";
+  } catch {
+    return false;
+  }
+})();
+
 const LABEL_STATUS: Record<
   StatusJadwal,
   { teks: string; lencana: string; kartu: string; garis: string; kotak: string }
@@ -592,6 +603,22 @@ function PesanAI({
 }
 
 // Mengikuti lebar jendela; dipakai agar panel jadwal berdampingan dengan chat di layar lebar.
+// Ukuran jendela saat ini (lebar dan tinggi), diperbarui saat jendela diubah ukurannya atau dibagi dengan aplikasi lain.
+function useUkuranJendela() {
+  const [ukuran, setUkuran] = useState(() => ({
+    lebar: window.innerWidth,
+    tinggi: window.innerHeight,
+  }));
+  useEffect(() => {
+    const ubah = () =>
+      setUkuran({ lebar: window.innerWidth, tinggi: window.innerHeight });
+    ubah();
+    window.addEventListener("resize", ubah);
+    return () => window.removeEventListener("resize", ubah);
+  }, []);
+  return ukuran;
+}
+
 function useLayarLebar(minLebar: number) {
   const query = `(min-width: ${minLebar}px)`;
   const [lebar, setLebar] = useState(() => window.matchMedia(query).matches);
@@ -1487,7 +1514,29 @@ export default function App() {
   // Jendela yang dibuka otomatis untuk jadwal (?jadwal=1) menampilkan panel "Pekerjaan terjadwal" begitu
   // daftar pertama tiba; ref ini mencegah panel dibuka paksa lagi bila pengguna sudah menutupnya.
   const panelJadwalAwalRef = useRef(false);
+  // Layar terbagi: panel kanan berisi jendela jadwal tertanam saat ada pekerjaan jatuh tempo.
+  // "sembunyi" hanya menyembunyikan (iframe tetap terpasang) karena menutup iframe menghentikan pekerjaannya.
+  const [panelSisip, setPanelSisip] = useState<"tutup" | "buka" | "sembunyi">(
+    "tutup",
+  );
+  const timerTutupPanelRef = useRef<number | undefined>(undefined);
   const layarLebar = useLayarLebar(1200);
+  // Penempatan panel pekerjaan terjadwal mengikuti ukuran jendela, tetapi elemennya sama di semua mode sehingga
+  // mengubah ukuran jendela tidak memutus pekerjaan yang sedang berjalan:
+  //   kanan   : jendela lebar, panel di sebelah kanan chat
+  //   bawah   : jendela sempit tapi cukup tinggi (mis. dibagi dua dengan editor), panel di bawah chat
+  //   ringkas : jendela sangat kecil, panel tersembunyi dan dibuka lewat tombol kecil (menutupi jendela)
+  const ukuranJendela = useUkuranJendela();
+  const modePanel: "kanan" | "bawah" | "ringkas" =
+    ukuranJendela.lebar >= 1200
+      ? "kanan"
+      : ukuranJendela.tinggi >= 640 && ukuranJendela.lebar >= 360
+        ? "bawah"
+        : "ringkas";
+  const modePanelRef = useRef(modePanel);
+  useEffect(() => {
+    modePanelRef.current = modePanel;
+  }, [modePanel]);
   const layarLebarRef = useRef(layarLebar);
   layarLebarRef.current = layarLebar;
   const jadwalTerpasang = useTertunda(tampilanJadwal, 320);
@@ -1597,6 +1646,19 @@ export default function App() {
       ws.current.send(JSON.stringify(obj));
   }, []);
 
+  // Server perlu tahu jendela biasa mana yang sedang dipakai agar panel pekerjaan muncul di sana.
+  useEffect(() => {
+    if (
+      MODE_SISIP ||
+      new URLSearchParams(location.search).get("jadwal") === "1"
+    )
+      return;
+    const lapor = () => kirimWs({ type: "fokus" });
+    window.addEventListener("focus", lapor);
+    if (terhubung && document.hasFocus()) lapor();
+    return () => window.removeEventListener("focus", lapor);
+  }, [kirimWs, terhubung]);
+
   const gantiModel = useCallback(
     (nama: string) => {
       setModel(nama);
@@ -1657,6 +1719,7 @@ export default function App() {
       }
       const parameterJendela = new URLSearchParams();
       if (jendelaOtomatisJadwal) parameterJendela.set("jadwal", "1");
+      if (MODE_SISIP) parameterJendela.set("sisip", "1");
       if (proyekJendela) parameterJendela.set("proyek", proyekJendela);
       const queryJendela = parameterJendela.toString();
       const s = new WebSocket(
@@ -1789,12 +1852,43 @@ export default function App() {
         }
         if (m.type === "jadwal_daftar") {
           setPekerjaanTerjadwal(m.jobs ?? []);
-          if (jendelaOtomatisJadwal && !panelJadwalAwalRef.current) {
+          if (
+            jendelaOtomatisJadwal &&
+            !MODE_SISIP &&
+            !panelJadwalAwalRef.current
+          ) {
             panelJadwalAwalRef.current = true;
             setTampilanJadwal(true);
           }
         }
         if (m.type === "latar" && m.pesan) info(m.pesan);
+        if (m.type === "jadwal_panel_buka") {
+          // Jendela biasa yang sedang terlihat membuka panel sesuai ukurannya; di jendela sangat kecil panel
+          // tersembunyi (tombol kecil) agar tidak menutupi pekerjaan pengguna. Jendela Edge baru dibuka server
+          // hanya bila tidak ada jendela Vibe-App yang terlihat.
+          if (
+            !jendelaOtomatisJadwal &&
+            document.visibilityState === "visible"
+          ) {
+            window.clearTimeout(timerTutupPanelRef.current);
+            setPanelSisip((p) =>
+              p === "tutup"
+                ? modePanelRef.current === "ringkas"
+                  ? "sembunyi"
+                  : "buka"
+                : p,
+            );
+            setTampilanJadwal(false); // daftar jadwal dilipat agar tidak berebut ruang dengan panel pekerjaan
+          }
+        }
+        if (m.type === "jadwal_panel_tutup" && !jendelaOtomatisJadwal) {
+          // Beri waktu melihat hasil, lalu panel dilipat sendiri.
+          window.clearTimeout(timerTutupPanelRef.current);
+          timerTutupPanelRef.current = window.setTimeout(
+            () => setPanelSisip("tutup"),
+            8000,
+          );
+        }
         if (m.type === "jadwal_mulai") {
           // Pekerjaan jatuh tempo: ambil. Server menolak bila jendela ini sedang sibuk dan menawarkan lagi nanti.
           kirimWs({
@@ -1815,7 +1909,7 @@ export default function App() {
           // Jendela jadwal otomatis menampilkan panel "Pekerjaan terjadwal" (di layar lebar chat tetap terlihat
           // di sebelahnya; di layar sempit tekan Tutup/Esc untuk melihat chat). Jendela biasa tetap menampilkan chat
           // agar jalannya pekerjaan terlihat, kecuali pengguna sedang mengisi formulir.
-          if (jendelaOtomatisJadwal) setTampilanJadwal(true);
+          if (jendelaOtomatisJadwal && !MODE_SISIP) setTampilanJadwal(true);
           else if (!formAktifRef.current) setTampilanJadwal(false);
         }
         if (m.type === "jadwal_selesai") {
@@ -2293,7 +2387,12 @@ export default function App() {
         fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
       }}
     >
-      <header className="app-header border-b border-neutral-800 px-3 py-2 sm:px-4 sm:py-2.5">
+      <header
+        className={
+          "app-header border-b border-neutral-800 px-3 py-2 sm:px-4 sm:py-2.5" +
+          (MODE_SISIP ? " hidden" : "")
+        }
+      >
         {/* Layar lebar: brand, direktori, sesi, kontrol dalam satu baris. Layar sempit: info pindah ke baris kedua. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="flex min-w-0 max-w-full flex-1 items-center gap-2">
@@ -2458,572 +2557,172 @@ export default function App() {
         </div>
       )}
 
-      {tampilanRouter ? (
-        <iframe
-          title="Dashboard 9Router"
-          src="http://localhost:20128/dashboard"
-          className="h-full min-h-0 w-full flex-1 border-0 bg-white"
-          referrerPolicy="no-referrer"
-        />
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <main
-              ref={mainRef}
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                dekatBawah.current =
-                  el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-              }}
-              className={
-                "scroll-tipis relative min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 transition-colors " +
-                (tampilanJadwal && !layarLebar ? "hidden " : "") +
-                (dragOver ? "bg-neutral-800" : "")
-              }
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setDragOver(true);
-              }}
-              onDragLeave={(e) => {
-                if (e.currentTarget === e.target) setDragOver(false);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setDragOver(false);
-                const files = Array.from(e.dataTransfer.files);
-                if (files.length > 0) tambahBerkas(files);
-              }}
-            >
-              <div className="mx-auto w-full max-w-3xl space-y-4">
-                {!terhubung || !animasiAwalSelesai ? (
-                  <LoadingAnimasi
-                    terhubung={terhubung}
-                    onSelesai={() => setAnimasiAwalSelesai(true)}
-                  />
-                ) : itemsTampil.length === 0 ? (
-                  <div className="pt-16 text-center text-neutral-500">
-                    Tanyakan sesuatu tentang proyek Anda, atau ketik / untuk
-                    melihat perintah.
-                  </div>
-                ) : null}
-                <DaftarItem
-                  items={itemsTampil}
-                  expanded={expandedMessages}
-                  onToggle={onToggleStabil}
-                  onEdit={onEditStabil}
-                  onRegenerate={onRegenerateStabil}
-                  setViewerGambar={setViewerGambar}
-                />
-
-                {izin && (
-                  <section
-                    aria-labelledby="permission-title"
-                    className="overflow-hidden rounded-2xl border border-amber-500/70 bg-neutral-900 shadow-lg shadow-black/20"
-                  >
-                    <header className="flex items-start gap-3 border-b border-neutral-700/70 bg-amber-500/[0.07] px-4 py-3 sm:px-5">
-                      <span
-                        aria-hidden="true"
-                        className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="h-4 w-4"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" />
-                        </svg>
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <h2
-                          id="permission-title"
-                          className="font-semibold leading-6 text-amber-200"
-                        >
-                          Claude solicita permiso
-                        </h2>
-                        <p className="text-sm text-neutral-400">
-                          Revisa la acción de{" "}
-                          <span className="font-medium text-neutral-200">
-                            {izin.alat}
-                          </span>{" "}
-                          antes de continuar.
-                        </p>
-                      </div>
-                    </header>
-                    <div className="space-y-3 px-4 py-4 sm:px-5">
-                      {str(izin.input.file_path) && (
-                        <div className="break-all rounded-lg border border-neutral-700/70 bg-neutral-950/60 px-3 py-2 font-mono text-xs leading-5 text-neutral-300">
-                          {str(izin.input.file_path)}
-                        </div>
-                      )}
-                      <IsiAlat nama={izin.alat} input={izin.input} />
-                      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-3">
-                        <button
-                          onClick={() => jawabIzin(true)}
-                          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                        >
-                          Izinkan sekali
-                        </button>
-                        <button
-                          onClick={() => jawabIzin(true, true)}
-                          className="rounded-lg border border-emerald-700 bg-emerald-950/60 px-4 py-2 text-sm font-medium text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                          title="Izinkan tindakan ini dan semua tindakan serupa di session ini"
-                        >
-                          Izinkan selalu
-                        </button>
-                        <button
-                          onClick={() => jawabIzin(false)}
-                          className="ml-auto rounded-lg border border-red-800/80 bg-red-950/50 px-4 py-2 text-sm font-medium text-red-200 transition-colors hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
-                        >
-                          Tolak
-                        </button>
-                      </div>
-                    </div>
-                  </section>
-                )}
-
-                {sibuk && (
-                  <div className="flex items-center gap-2 text-sm text-neutral-400">
-                    <span
-                      aria-hidden="true"
-                      className="tl-marker tl-marker-running"
-                    >
-                      <span className="tl-ring" />
-                      <span className="tl-dot" />
-                    </span>
-                    <span>
-                      {label}... ({formatDurasi(detik)})
-                    </span>
-                  </div>
-                )}
-                <div ref={bawah} />
-              </div>
-              {sibuk && (
-                <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-56 bg-gradient-to-t from-neutral-950/80 via-neutral-950/40 to-transparent" />
-              )}
-            </main>
-
-            {tampilanJadwal && !layarLebar && (
+      <div
+        className={
+          "flex min-h-0 min-w-0 flex-1" +
+          (panelSisip === "buka" && modePanel === "bawah" ? " flex-col" : "")
+        }
+      >
+        {tampilanRouter ? (
+          <iframe
+            title="Dashboard 9Router"
+            src="http://localhost:20128/dashboard"
+            className="h-full min-h-0 w-full flex-1 border-0 bg-white"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <div className="flex min-h-0 min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 flex-col">
               <main
-                style={formJadwal ? { scrollbarWidth: "none" } : undefined}
+                ref={mainRef}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  dekatBawah.current =
+                    el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                }}
                 className={
-                  "scroll-tipis relative min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,rgba(234,88,12,0.09),transparent_55%)] px-4 py-8 sm:px-6 lg:py-12 " +
-                  (formJadwal ? "[&::-webkit-scrollbar]:hidden" : "")
+                  "scroll-tipis relative min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 transition-colors " +
+                  (tampilanJadwal && !layarLebar ? "hidden " : "") +
+                  (dragOver ? "bg-neutral-800" : "")
                 }
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOver(true);
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget === e.target) setDragOver(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOver(false);
+                  const files = Array.from(e.dataTransfer.files);
+                  if (files.length > 0) tambahBerkas(files);
+                }}
               >
-                <div className="jadwal-naik mx-auto w-full max-w-4xl">
-                  <PanelJadwal
-                    daftar={pekerjaanTerjadwal}
-                    form={formJadwal}
-                    setForm={setFormJadwal}
-                    onSimpan={simpanFormJadwal}
-                    onHapus={hapusJadwal}
-                    onRiwayat={lihatRiwayatJadwal}
-                    onTutup={tutupJadwal}
-                    galat={galatJadwal}
-                    folderSaatIni={projectPath}
-                    modelSaatIni={model}
-                    daftarModel={daftarModel}
-                    effortSaatIni={effort}
+                <div className="mx-auto w-full max-w-3xl space-y-4">
+                  {!terhubung || !animasiAwalSelesai ? (
+                    <LoadingAnimasi
+                      terhubung={terhubung}
+                      onSelesai={() => setAnimasiAwalSelesai(true)}
+                    />
+                  ) : itemsTampil.length === 0 ? (
+                    <div className="pt-16 text-center text-neutral-500">
+                      Tanyakan sesuatu tentang proyek Anda, atau ketik / untuk
+                      melihat perintah.
+                    </div>
+                  ) : null}
+                  <DaftarItem
+                    items={itemsTampil}
+                    expanded={expandedMessages}
+                    onToggle={onToggleStabil}
+                    onEdit={onEditStabil}
+                    onRegenerate={onRegenerateStabil}
+                    setViewerGambar={setViewerGambar}
                   />
-                </div>
-              </main>
-            )}
 
-            {viewerGambar && (
-              <div
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
-                onClick={() => setViewerGambar(null)}
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Pratinjau gambar: ${viewerGambar.nama}`}
-              >
-                <button
-                  onClick={() => setViewerGambar(null)}
-                  className="absolute top-4 right-4 z-10 rounded-full bg-neutral-800/80 p-2 text-neutral-200 backdrop-blur-sm hover:bg-neutral-700 transition-colors"
-                  aria-label="Tutup pratinjau"
-                >
-                  ✕
-                </button>
-                <div className="relative max-w-[90vw] max-h-[90vh] p-2">
-                  <img
-                    src={viewerGambar.url}
-                    alt={viewerGambar.nama}
-                    className="max-w-full max-h-[90vh] object-contain"
-                  />
-                  <div className="mt-2 text-center text-sm text-neutral-300">
-                    {viewerGambar.nama}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {!tampilanRouter && (sesiJadwal || lihatRiwayat) && (
-              <footer className="border-t border-neutral-800 p-3">
-                <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl bg-neutral-800 px-4 py-2.5 text-sm text-neutral-300">
-                  <span className="min-w-0 truncate">
-                    {lihatRiwayat
-                      ? `Riwayat pekerjaan: ${lihatRiwayat.job.judul}`
-                      : sibuk
-                        ? "Pekerjaan terjadwal sedang berjalan"
-                        : "Sesi pekerjaan terjadwal"}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFormJadwal(null);
-                        setTampilanJadwal(true);
-                      }}
-                      className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-700"
+                  {izin && (
+                    <section
+                      aria-labelledby="permission-title"
+                      className="overflow-hidden rounded-2xl border border-amber-500/70 bg-neutral-900 shadow-lg shadow-black/20"
                     >
-                      Daftar jadwal
-                    </button>
-                    {sibuk && !lihatRiwayat ? (
-                      <button
-                        type="button"
-                        onClick={berhenti}
-                        className="rounded-lg border border-red-900/80 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60"
-                      >
-                        Berhenti
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={keluarSesiJadwal}
-                        className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs text-white hover:bg-orange-500"
-                      >
-                        {lihatRiwayat
-                          ? "Tutup riwayat"
-                          : "Kembali ke sesi biasa"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </footer>
-            )}
-
-            {!tampilanRouter && !sesiJadwal && !lihatRiwayat && (
-              <footer className="relative border-t border-neutral-800 p-3">
-                {pilihModel !== null && (
-                  <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
-                    <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
-                      Pilih model · ↑↓ untuk memilih · Enter untuk konfirmasi ·
-                      Esc untuk batal
-                    </div>
-                    {daftarModel.map((nama, i) => (
-                      <button
-                        key={nama}
-                        onMouseEnter={() => setPilihModel(i)}
-                        onClick={() => {
-                          gantiModel(nama);
-                          setPilihModel(null);
-                          inputRef.current?.focus();
-                        }}
-                        className={
-                          "flex w-full items-center justify-between gap-3 px-4 py-2 text-left font-mono text-sm " +
-                          (i === pilihModel ? "bg-neutral-700" : "")
-                        }
-                      >
-                        <span>{nama}</span>
-                        {nama === model && (
-                          <span className="text-xs text-orange-400">
-                            dipakai
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {saran.length > 0 && (
-                  <div
-                    ref={commandDropdownRef}
-                    className="cmd-dropdown absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl"
-                    role="listbox"
-                    aria-label="Pilih perintah"
-                  >
-                    {saran.map((p, i) => (
-                      <button
-                        data-command-index={i}
-                        key={p.nama}
-                        role="option"
-                        aria-selected={i === idxSaran}
-                        onMouseEnter={() => setIdxSaran(i)}
-                        onClick={() => {
-                          setInput("");
-                          perintah(p.nama);
-                        }}
-                        className={`cmd-dropdown-item ${i === idxSaran ? "selected" : ""}`}
-                      >
-                        <span className="cmd-dropdown-kbd">{p.nama}</span>
-                        <span className="cmd-dropdown-desc">{p.ket}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {pilihSesi !== null && editJudulSesi === null && (
-                  <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
-                    <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
-                      Pilih sesi · ↑↓ untuk memilih · Enter untuk melanjutkan ·
-                      E untuk edit judul · Esc untuk batal
-                    </div>
-                    {daftarSesi.map((s, i) => (
-                      <div
-                        key={s.id}
-                        onMouseEnter={() => setPilihSesi(i)}
-                        className={
-                          "flex w-full items-center justify-between gap-3 px-4 py-2 " +
-                          (i === pilihSesi ? "bg-neutral-700" : "")
-                        }
-                      >
-                        <button
-                          onClick={() => {
-                            kirimWs({
-                              type: "command",
-                              command: "session_resume",
-                              arg: { id: s.id },
-                            });
-                            setPilihSesi(null);
-                            inputRef.current?.focus();
-                          }}
-                          className="flex-1 truncate text-left"
+                      <header className="flex items-start gap-3 border-b border-neutral-700/70 bg-amber-500/[0.07] px-4 py-3 sm:px-5">
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300"
                         >
-                          {s.judul}
-                        </button>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-xs text-neutral-500">
-                            {waktuSingkat(s.waktu)}
-                          </span>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditJudulSesi({ index: i, judul: s.judul });
-                            }}
-                            className="rounded p-1 text-neutral-400 hover:bg-neutral-600 hover:text-neutral-200 transition-colors"
-                            title="Edit judul"
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="h-4 w-4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                           >
-                            <IkonEdit />
+                            <path d="M12 9v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h2
+                            id="permission-title"
+                            className="font-semibold leading-6 text-amber-200"
+                          >
+                            Claude solicita permiso
+                          </h2>
+                          <p className="text-sm text-neutral-400">
+                            Revisa la acción de{" "}
+                            <span className="font-medium text-neutral-200">
+                              {izin.alat}
+                            </span>{" "}
+                            antes de continuar.
+                          </p>
+                        </div>
+                      </header>
+                      <div className="space-y-3 px-4 py-4 sm:px-5">
+                        {str(izin.input.file_path) && (
+                          <div className="break-all rounded-lg border border-neutral-700/70 bg-neutral-950/60 px-3 py-2 font-mono text-xs leading-5 text-neutral-300">
+                            {str(izin.input.file_path)}
+                          </div>
+                        )}
+                        <IsiAlat nama={izin.alat} input={izin.input} />
+                        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-3">
+                          <button
+                            onClick={() => jawabIzin(true)}
+                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                          >
+                            Izinkan sekali
+                          </button>
+                          <button
+                            onClick={() => jawabIzin(true, true)}
+                            className="rounded-lg border border-emerald-700 bg-emerald-950/60 px-4 py-2 text-sm font-medium text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                            title="Izinkan tindakan ini dan semua tindakan serupa di session ini"
+                          >
+                            Izinkan selalu
+                          </button>
+                          <button
+                            onClick={() => jawabIzin(false)}
+                            className="ml-auto rounded-lg border border-red-800/80 bg-red-950/50 px-4 py-2 text-sm font-medium text-red-200 transition-colors hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900"
+                          >
+                            Tolak
                           </button>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
-                {editJudulSesi !== null && (
-                  <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
-                    <div className="border-b border-neutral-700 px-4 py-2 text-xs text-neutral-400">
-                      Edit judul sesi · Enter simpan · Esc batal
-                    </div>
-                    <div className="p-4 space-y-3">
-                      <input
-                        autoFocus
-                        defaultValue={editJudulSesi.judul}
-                        onChange={(e) =>
-                          setEditJudulSesi({
-                            ...editJudulSesi,
-                            judul: e.target.value,
-                          })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const { index, judul } = editJudulSesi;
-                            const sesi = daftarSesi[index];
-                            if (sesi) {
-                              kirimWs({
-                                type: "command",
-                                command: "session_resume",
-                                arg: { id: sesi.id, judul: judul.trim() },
-                              });
-                            }
-                            setEditJudulSesi(null);
-                            setPilihSesi(null);
-                            inputRef.current?.focus();
-                          } else if (e.key === "Escape") {
-                            setEditJudulSesi(null);
-                          }
-                        }}
-                        className="w-full rounded-lg bg-neutral-700 px-3 py-2 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-orange-500"
-                        placeholder="Judul sesi"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={() => {
-                            setEditJudulSesi(null);
-                            inputRef.current?.focus();
-                          }}
-                          className="rounded-lg bg-neutral-600 px-3 py-1.5 text-xs hover:bg-neutral-500"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          onClick={() => {
-                            const { index, judul } = editJudulSesi;
-                            const sesi = daftarSesi[index];
-                            if (sesi) {
-                              kirimWs({
-                                type: "command",
-                                command: "session_resume",
-                                arg: { id: sesi.id, judul: judul.trim() },
-                              });
-                            }
-                            setEditJudulSesi(null);
-                            setPilihSesi(null);
-                            inputRef.current?.focus();
-                          }}
-                          className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs hover:bg-orange-500"
-                        >
-                          Simpan & Lanjutkan
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {lampiran.length > 0 && (
-                  <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
-                    {lampiran.map((l, i) => (
-                      <div
-                        key={i}
-                        className="flex items-center gap-2 rounded-lg bg-neutral-800 py-1 pl-2 pr-1 text-xs"
-                      >
-                        {l.pratinjau && l.tipe?.startsWith("image/") ? (
-                          <img
-                            src={l.pratinjau}
-                            alt={l.nama}
-                            className="h-8 w-8 rounded object-cover cursor-zoom-in hover:opacity-80 transition-opacity"
-                            onClick={() =>
-                              setViewerGambar({
-                                url: l.pratinjau as string,
-                                nama: l.nama,
-                              })
-                            }
-                            title="Klik untuk memperbesar"
-                          />
-                        ) : l.tipe === "application/pdf" ||
-                          l.nama.endsWith(".pdf") ? (
-                          <span className="text-blue-400" title="PDF">
-                            📄
-                          </span>
-                        ) : l.tipe?.startsWith("text/") ||
-                          l.nama.match(
-                            /\.(md|txt|json|js|ts|jsx|tsx|py|rs|go|java|c|cpp|html|css|scss|yml|yaml|xml|sql|sh|bat|ps1)$/i,
-                          ) ? (
-                          <span className="text-green-400" title="File teks">
-                            📝
-                          </span>
-                        ) : (
-                          <span className="text-neutral-400" title="File">
-                            📎
-                          </span>
-                        )}
-                        <span className="max-w-40 truncate">{l.nama}</span>
-                        <button
-                          onClick={() =>
-                            setLampiran((p) => p.filter((_, j) => j !== i))
-                          }
-                          className="rounded px-1.5 text-neutral-400 hover:bg-neutral-700 hover:text-white"
-                          title="Hapus lampiran"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="mx-auto flex max-w-3xl">
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    multiple
-                    hidden
-                    onChange={(e) => {
-                      tambahBerkas(Array.from(e.target.files ?? []));
-                      e.target.value = "";
-                    }}
-                  />
-                  <div className="flex-1 flex items-end gap-2 rounded-xl bg-neutral-800 px-3 py-2">
-                    <button
-                      onClick={() => fileRef.current?.click()}
-                      disabled={sibuk}
-                      title="Lampirkan gambar atau file"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-lg text-neutral-400 transition-all hover:text-neutral-200 disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                    <textarea
-                      ref={inputRef}
-                      value={input}
-                      onChange={(e) => {
-                        setInput(e.target.value);
-                        setIdxSaran(0);
-                        setPilihModel(null);
-                        setPilihSesi(null);
-                      }}
-                      onKeyDown={tekan}
-                      onPaste={(e) => {
-                        const f = Array.from(e.clipboardData.files);
-                        if (f.length > 0) {
-                          e.preventDefault();
-                          tambahBerkas(f);
-                        }
-                      }}
-                      rows={1}
-                      placeholder="Tanyakan sesuatu... (Enter kirim, Shift+Enter baris baru)"
-                      className="tscroll-tipis flex-1 resize-none overflow-y-auto bg-transparent outline-none placeholder:text-neutral-500"
-                    />
-                    {sibuk ? (
-                      <button
-                        onClick={berhenti}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-neutral-200"
-                        title="Stop"
-                      >
-                        ⏹
-                      </button>
-                    ) : (
-                      <button
-                        onClick={kirim}
-                        disabled={
-                          !terhubung || (!input.trim() && lampiran.length === 0)
-                        }
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-orange-400 disabled:opacity-40"
-                        title="Kirim (Enter)"
-                      >
-                        ↑
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </footer>
-            )}
-          </div>
+                    </section>
+                  )}
 
-          {layarLebar && (
-            <aside
-              aria-hidden={!tampilanJadwal}
-              className={
-                "shrink-0 overflow-hidden border-neutral-800 bg-neutral-950/35 transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none " +
-                (tampilanJadwal
-                  ? "w-[min(44vw,560px)] border-l opacity-100"
-                  : "w-0 border-l-0 opacity-0")
-              }
-            >
-              <div
-                style={formJadwal ? { scrollbarWidth: "none" } : undefined}
-                className={
-                  "scroll-tipis h-full w-[min(44vw,560px)] overflow-y-auto p-3 xl:p-4 " +
-                  (formJadwal ? "[&::-webkit-scrollbar]:hidden" : "")
-                }
-              >
-                {jadwalTerpasang && (
-                  <div className="jadwal-geser h-full">
+                  {sibuk && (
+                    <div className="flex items-center gap-2 text-sm text-neutral-400">
+                      <span
+                        aria-hidden="true"
+                        className="tl-marker tl-marker-running"
+                      >
+                        <span className="tl-ring" />
+                        <span className="tl-dot" />
+                      </span>
+                      <span>
+                        {label}... ({formatDurasi(detik)})
+                      </span>
+                    </div>
+                  )}
+                  <div ref={bawah} />
+                </div>
+                {sibuk && (
+                  <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-56 bg-gradient-to-t from-neutral-950/80 via-neutral-950/40 to-transparent" />
+                )}
+              </main>
+
+              {tampilanJadwal && !layarLebar && (
+                <main
+                  style={formJadwal ? { scrollbarWidth: "none" } : undefined}
+                  className={
+                    "scroll-tipis relative min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,rgba(234,88,12,0.09),transparent_55%)] px-4 py-8 sm:px-6 lg:py-12 " +
+                    (formJadwal ? "[&::-webkit-scrollbar]:hidden" : "")
+                  }
+                >
+                  <div className="jadwal-naik mx-auto w-full max-w-4xl">
                     <PanelJadwal
-                      penuh
                       daftar={pekerjaanTerjadwal}
                       form={formJadwal}
                       setForm={setFormJadwal}
@@ -3038,11 +2737,459 @@ export default function App() {
                       effortSaatIni={effort}
                     />
                   </div>
-                )}
-              </div>
-            </aside>
-          )}
-        </div>
+                </main>
+              )}
+
+              {viewerGambar && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+                  onClick={() => setViewerGambar(null)}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`Pratinjau gambar: ${viewerGambar.nama}`}
+                >
+                  <button
+                    onClick={() => setViewerGambar(null)}
+                    className="absolute top-4 right-4 z-10 rounded-full bg-neutral-800/80 p-2 text-neutral-200 backdrop-blur-sm hover:bg-neutral-700 transition-colors"
+                    aria-label="Tutup pratinjau"
+                  >
+                    ✕
+                  </button>
+                  <div className="relative max-w-[90vw] max-h-[90vh] p-2">
+                    <img
+                      src={viewerGambar.url}
+                      alt={viewerGambar.nama}
+                      className="max-w-full max-h-[90vh] object-contain"
+                    />
+                    <div className="mt-2 text-center text-sm text-neutral-300">
+                      {viewerGambar.nama}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!tampilanRouter && (sesiJadwal || lihatRiwayat) && (
+                <footer className="border-t border-neutral-800 p-3">
+                  <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl bg-neutral-800 px-4 py-2.5 text-sm text-neutral-300">
+                    <span className="min-w-0 truncate">
+                      {lihatRiwayat
+                        ? `Riwayat pekerjaan: ${lihatRiwayat.job.judul}`
+                        : sibuk
+                          ? "Pekerjaan terjadwal sedang berjalan"
+                          : "Sesi pekerjaan terjadwal"}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormJadwal(null);
+                          setTampilanJadwal(true);
+                        }}
+                        className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-700"
+                      >
+                        Daftar jadwal
+                      </button>
+                      {sibuk && !lihatRiwayat ? (
+                        <button
+                          type="button"
+                          onClick={berhenti}
+                          className="rounded-lg border border-red-900/80 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60"
+                        >
+                          Berhenti
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={keluarSesiJadwal}
+                          className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs text-white hover:bg-orange-500"
+                        >
+                          {lihatRiwayat
+                            ? "Tutup riwayat"
+                            : "Kembali ke sesi biasa"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </footer>
+              )}
+
+              {!tampilanRouter && !sesiJadwal && !lihatRiwayat && (
+                <footer className="relative border-t border-neutral-800 p-3">
+                  {pilihModel !== null && (
+                    <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+                      <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
+                        Pilih model · ↑↓ untuk memilih · Enter untuk konfirmasi
+                        · Esc untuk batal
+                      </div>
+                      {daftarModel.map((nama, i) => (
+                        <button
+                          key={nama}
+                          onMouseEnter={() => setPilihModel(i)}
+                          onClick={() => {
+                            gantiModel(nama);
+                            setPilihModel(null);
+                            inputRef.current?.focus();
+                          }}
+                          className={
+                            "flex w-full items-center justify-between gap-3 px-4 py-2 text-left font-mono text-sm " +
+                            (i === pilihModel ? "bg-neutral-700" : "")
+                          }
+                        >
+                          <span>{nama}</span>
+                          {nama === model && (
+                            <span className="text-xs text-orange-400">
+                              dipakai
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {saran.length > 0 && (
+                    <div
+                      ref={commandDropdownRef}
+                      className="cmd-dropdown absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl"
+                      role="listbox"
+                      aria-label="Pilih perintah"
+                    >
+                      {saran.map((p, i) => (
+                        <button
+                          data-command-index={i}
+                          key={p.nama}
+                          role="option"
+                          aria-selected={i === idxSaran}
+                          onMouseEnter={() => setIdxSaran(i)}
+                          onClick={() => {
+                            setInput("");
+                            perintah(p.nama);
+                          }}
+                          className={`cmd-dropdown-item ${i === idxSaran ? "selected" : ""}`}
+                        >
+                          <span className="cmd-dropdown-kbd">{p.nama}</span>
+                          <span className="cmd-dropdown-desc">{p.ket}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {pilihSesi !== null && editJudulSesi === null && (
+                    <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+                      <div className="border-b border-neutral-700 px-4 py-1.5 text-xs text-neutral-400">
+                        Pilih sesi · ↑↓ untuk memilih · Enter untuk melanjutkan
+                        · E untuk edit judul · Esc untuk batal
+                      </div>
+                      {daftarSesi.map((s, i) => (
+                        <div
+                          key={s.id}
+                          onMouseEnter={() => setPilihSesi(i)}
+                          className={
+                            "flex w-full items-center justify-between gap-3 px-4 py-2 " +
+                            (i === pilihSesi ? "bg-neutral-700" : "")
+                          }
+                        >
+                          <button
+                            onClick={() => {
+                              kirimWs({
+                                type: "command",
+                                command: "session_resume",
+                                arg: { id: s.id },
+                              });
+                              setPilihSesi(null);
+                              inputRef.current?.focus();
+                            }}
+                            className="flex-1 truncate text-left"
+                          >
+                            {s.judul}
+                          </button>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-xs text-neutral-500">
+                              {waktuSingkat(s.waktu)}
+                            </span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditJudulSesi({ index: i, judul: s.judul });
+                              }}
+                              className="rounded p-1 text-neutral-400 hover:bg-neutral-600 hover:text-neutral-200 transition-colors"
+                              title="Edit judul"
+                            >
+                              <IkonEdit />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {editJudulSesi !== null && (
+                    <div className="absolute inset-x-3 bottom-full mx-auto mb-2 max-w-3xl rounded-xl border border-neutral-700 bg-neutral-800 shadow-lg">
+                      <div className="border-b border-neutral-700 px-4 py-2 text-xs text-neutral-400">
+                        Edit judul sesi · Enter simpan · Esc batal
+                      </div>
+                      <div className="p-4 space-y-3">
+                        <input
+                          autoFocus
+                          defaultValue={editJudulSesi.judul}
+                          onChange={(e) =>
+                            setEditJudulSesi({
+                              ...editJudulSesi,
+                              judul: e.target.value,
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const { index, judul } = editJudulSesi;
+                              const sesi = daftarSesi[index];
+                              if (sesi) {
+                                kirimWs({
+                                  type: "command",
+                                  command: "session_resume",
+                                  arg: { id: sesi.id, judul: judul.trim() },
+                                });
+                              }
+                              setEditJudulSesi(null);
+                              setPilihSesi(null);
+                              inputRef.current?.focus();
+                            } else if (e.key === "Escape") {
+                              setEditJudulSesi(null);
+                            }
+                          }}
+                          className="w-full rounded-lg bg-neutral-700 px-3 py-2 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-orange-500"
+                          placeholder="Judul sesi"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => {
+                              setEditJudulSesi(null);
+                              inputRef.current?.focus();
+                            }}
+                            className="rounded-lg bg-neutral-600 px-3 py-1.5 text-xs hover:bg-neutral-500"
+                          >
+                            Batal
+                          </button>
+                          <button
+                            onClick={() => {
+                              const { index, judul } = editJudulSesi;
+                              const sesi = daftarSesi[index];
+                              if (sesi) {
+                                kirimWs({
+                                  type: "command",
+                                  command: "session_resume",
+                                  arg: { id: sesi.id, judul: judul.trim() },
+                                });
+                              }
+                              setEditJudulSesi(null);
+                              setPilihSesi(null);
+                              inputRef.current?.focus();
+                            }}
+                            className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs hover:bg-orange-500"
+                          >
+                            Simpan & Lanjutkan
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {lampiran.length > 0 && (
+                    <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
+                      {lampiran.map((l, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center gap-2 rounded-lg bg-neutral-800 py-1 pl-2 pr-1 text-xs"
+                        >
+                          {l.pratinjau && l.tipe?.startsWith("image/") ? (
+                            <img
+                              src={l.pratinjau}
+                              alt={l.nama}
+                              className="h-8 w-8 rounded object-cover cursor-zoom-in hover:opacity-80 transition-opacity"
+                              onClick={() =>
+                                setViewerGambar({
+                                  url: l.pratinjau as string,
+                                  nama: l.nama,
+                                })
+                              }
+                              title="Klik untuk memperbesar"
+                            />
+                          ) : l.tipe === "application/pdf" ||
+                            l.nama.endsWith(".pdf") ? (
+                            <span className="text-blue-400" title="PDF">
+                              📄
+                            </span>
+                          ) : l.tipe?.startsWith("text/") ||
+                            l.nama.match(
+                              /\.(md|txt|json|js|ts|jsx|tsx|py|rs|go|java|c|cpp|html|css|scss|yml|yaml|xml|sql|sh|bat|ps1)$/i,
+                            ) ? (
+                            <span className="text-green-400" title="File teks">
+                              📝
+                            </span>
+                          ) : (
+                            <span className="text-neutral-400" title="File">
+                              📎
+                            </span>
+                          )}
+                          <span className="max-w-40 truncate">{l.nama}</span>
+                          <button
+                            onClick={() =>
+                              setLampiran((p) => p.filter((_, j) => j !== i))
+                            }
+                            className="rounded px-1.5 text-neutral-400 hover:bg-neutral-700 hover:text-white"
+                            title="Hapus lampiran"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mx-auto flex max-w-3xl">
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        tambahBerkas(Array.from(e.target.files ?? []));
+                        e.target.value = "";
+                      }}
+                    />
+                    <div className="flex-1 flex items-end gap-2 rounded-xl bg-neutral-800 px-3 py-2">
+                      <button
+                        onClick={() => fileRef.current?.click()}
+                        disabled={sibuk}
+                        title="Lampirkan gambar atau file"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-lg text-neutral-400 transition-all hover:text-neutral-200 disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                      <textarea
+                        ref={inputRef}
+                        value={input}
+                        onChange={(e) => {
+                          setInput(e.target.value);
+                          setIdxSaran(0);
+                          setPilihModel(null);
+                          setPilihSesi(null);
+                        }}
+                        onKeyDown={tekan}
+                        onPaste={(e) => {
+                          const f = Array.from(e.clipboardData.files);
+                          if (f.length > 0) {
+                            e.preventDefault();
+                            tambahBerkas(f);
+                          }
+                        }}
+                        rows={1}
+                        placeholder="Tanyakan sesuatu... (Enter kirim, Shift+Enter baris baru)"
+                        className="tscroll-tipis flex-1 resize-none overflow-y-auto bg-transparent outline-none placeholder:text-neutral-500"
+                      />
+                      {sibuk ? (
+                        <button
+                          onClick={berhenti}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-neutral-200"
+                          title="Stop"
+                        >
+                          ⏹
+                        </button>
+                      ) : (
+                        <button
+                          onClick={kirim}
+                          disabled={
+                            !terhubung ||
+                            (!input.trim() && lampiran.length === 0)
+                          }
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-400 transition-all hover:text-orange-400 disabled:opacity-40"
+                          title="Kirim (Enter)"
+                        >
+                          ↑
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </footer>
+              )}
+            </div>
+
+            {layarLebar && (
+              <aside
+                aria-hidden={!tampilanJadwal}
+                className={
+                  "shrink-0 overflow-hidden border-neutral-800 bg-neutral-950/35 transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none " +
+                  (tampilanJadwal
+                    ? "w-[min(44vw,560px)] border-l opacity-100"
+                    : "w-0 border-l-0 opacity-0")
+                }
+              >
+                <div
+                  style={formJadwal ? { scrollbarWidth: "none" } : undefined}
+                  className={
+                    "scroll-tipis h-full w-[min(44vw,560px)] overflow-y-auto p-3 xl:p-4 " +
+                    (formJadwal ? "[&::-webkit-scrollbar]:hidden" : "")
+                  }
+                >
+                  {jadwalTerpasang && (
+                    <div className="jadwal-geser h-full">
+                      <PanelJadwal
+                        penuh
+                        daftar={pekerjaanTerjadwal}
+                        form={formJadwal}
+                        setForm={setFormJadwal}
+                        onSimpan={simpanFormJadwal}
+                        onHapus={hapusJadwal}
+                        onRiwayat={lihatRiwayatJadwal}
+                        onTutup={tutupJadwal}
+                        galat={galatJadwal}
+                        folderSaatIni={projectPath}
+                        modelSaatIni={model}
+                        daftarModel={daftarModel}
+                        effortSaatIni={effort}
+                      />
+                    </div>
+                  )}
+                </div>
+              </aside>
+            )}
+          </div>
+        )}
+        {!MODE_SISIP && panelSisip !== "tutup" && (
+          <aside
+            aria-label="Pekerjaan terjadwal yang sedang berjalan"
+            className={
+              "flex flex-col bg-neutral-950 " +
+              (panelSisip !== "buka"
+                ? "hidden"
+                : modePanel === "kanan"
+                  ? "w-[min(44vw,560px)] shrink-0 border-l border-neutral-800"
+                  : modePanel === "bawah"
+                    ? "h-[40vh] min-h-[240px] w-full shrink-0 border-t border-neutral-800"
+                    : "fixed inset-0 z-40")
+            }
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-3 py-1.5 text-xs text-neutral-400">
+              <span>Pekerjaan terjadwal</span>
+              <button
+                type="button"
+                onClick={() => setPanelSisip("sembunyi")}
+                className="rounded-md border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+              >
+                Sembunyikan
+              </button>
+            </div>
+            <iframe
+              title="Pekerjaan terjadwal"
+              src="/?jadwal=1&sisip=1"
+              className="min-h-0 flex-1 border-0 bg-neutral-950"
+            />
+          </aside>
+        )}
+      </div>
+      {!MODE_SISIP && panelSisip === "sembunyi" && (
+        <button
+          type="button"
+          onClick={() => setPanelSisip("buka")}
+          className="fixed bottom-4 right-4 z-30 rounded-full border border-sky-400/40 bg-neutral-900 px-3 py-1.5 text-xs text-sky-300 shadow-lg shadow-black/40 hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+        >
+          Pekerjaan terjadwal berjalan
+        </button>
       )}
     </div>
   );
