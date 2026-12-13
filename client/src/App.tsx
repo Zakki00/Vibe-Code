@@ -1593,6 +1593,7 @@ export default function App() {
     setTampilanJadwal(false);
     setFormJadwal(null);
     setGalatJadwal(null);
+    setLihatRiwayat(null); // riwayat pekerjaan di chat ikut tertutup: kembali ke percakapan utama
   };
   // Pengguna yang memilih mengurangi gerakan langsung melewati animasi pembuka.
   const [animasiAwalSelesai, setAnimasiAwalSelesai] = useState(
@@ -1606,9 +1607,11 @@ export default function App() {
   } | null>(null);
 
   // Esc keluar dari tampilan jadwal, termasuk saat formulir sedang diisi (isian yang belum disimpan dibuang).
+  // Bila riwayat sebuah pekerjaan sedang tampil di chat (tombol Lihat), Esc juga menutupnya sehingga chat kembali
+  // ke percakapan utama; ini berlaku pula saat panelnya sudah tertutup (mis. layar sempit).
   // Jika ada lapisan lain yang lebih atas (menu, pemilih sesi/model, pratinjau gambar), Esc menutup itu lebih dulu.
   useEffect(() => {
-    if (!tampilanJadwal) return;
+    if (!tampilanJadwal && !lihatRiwayat) return;
     const saatTekan = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (
@@ -1622,10 +1625,18 @@ export default function App() {
       setTampilanJadwal(false);
       setFormJadwal(null);
       setGalatJadwal(null);
+      setLihatRiwayat(null);
     };
     window.addEventListener("keydown", saatTekan);
     return () => window.removeEventListener("keydown", saatTekan);
-  }, [tampilanJadwal, editJudulSesi, pilihSesi, pilihModel, viewerGambar]);
+  }, [
+    tampilanJadwal,
+    lihatRiwayat,
+    editJudulSesi,
+    pilihSesi,
+    pilihModel,
+    viewerGambar,
+  ]);
   const izinkanSelaluRef = useRef<Set<string>>(new Set());
   const ws = useRef<WebSocket | null>(null);
   const bawah = useRef<HTMLDivElement>(null);
