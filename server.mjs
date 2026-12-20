@@ -116,6 +116,72 @@ async function catatSesi(id, judul) {
   await tulisSesi(data);
 }
 
+// Simpan judul AI hanya jika sesi masih memakai judul sementara; jangan menimpa
+// perubahan yang mungkin sudah dibuat pengguna saat permintaan judul berjalan.
+async function perbaruiJudulSesi(id, judulSementara, judulBaru) {
+  if (!idAman(id) || !judulBaru) return false;
+  const data = await bacaSesi();
+  const sesi = data.daftar.find((s) => s.id === id);
+  if (!sesi || sesi.judul !== judulSementara) return false;
+  sesi.judul = judulBaru;
+  sesi.waktu = new Date().toISOString();
+  await tulisSesi(data);
+  return true;
+}
+
+function rapikanJudulSesi(teks) {
+  let judul = String(teks ?? "")
+    .split(/\r?\n/, 1)[0]
+    .replace(/^\s*[-*#]+\s*/, "")
+    .replace(/^(judul|title)\s*:\s*/i, "")
+    .replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (judul.length > 60) {
+    const potong = judul.slice(0, 60);
+    const batasKata = potong.lastIndexOf(" ");
+    judul = potong.slice(0, batasKata > 35 ? batasKata : 60).trim();
+  }
+  return judul;
+}
+
+async function buatJudulSesiDenganAI({ prompt, lampiran = [], model, dir }) {
+  const namaLampiran = lampiran
+    .map((item) => item?.nama)
+    .filter((nama) => typeof nama === "string" && nama.trim())
+    .join(", ");
+  const isiPrompt = [
+    prompt.trim(),
+    namaLampiran ? `Lampiran pengguna: ${namaLampiran}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  let hasil = "";
+
+  // Panggilan singkat tanpa alat dan tanpa sesi persisten: hanya menghasilkan judul,
+  // tidak membaca atau mengubah berkas proyek dan tidak membuat sesi /resume baru.
+  for await (const msg of query({
+    prompt: isiPrompt,
+    options: {
+      model: model || MODEL_DEFAULT,
+      effort: "low",
+      maxTurns: 1,
+      tools: [],
+      settingSources: [],
+      persistSession: false,
+      permissionMode: "dontAsk",
+      cwd: dir,
+      env: { ...(await bacaEnvClaude()), CLAUDE_CODE_EFFORT_LEVEL: "low" },
+      systemPrompt:
+        "Buat judul sesi singkat berdasarkan inti pesan pertama pengguna. Kembalikan hanya judul polos, tanpa tanda kutip, label, daftar, atau penjelasan. Gunakan bahasa pesan pengguna. Utamakan tindakan atau topik utama, bukan kalimat pembuka. Panjang maksimal 60 karakter dan idealnya 3 sampai 8 kata.",
+    },
+  })) {
+    if (msg.type === "result" && msg.subtype === "success" && !msg.is_error)
+      hasil = msg.result;
+  }
+  return rapikanJudulSesi(hasil);
+}
+
 async function bacaRiwayat(id) {
   if (!idAman(id)) return [];
   try {
@@ -871,10 +937,60 @@ wss.on("connection", (ws, req) => {
     let hasil = { status: "selesai", catatan: "" };
     const mulaiRespons = Date.now();
     const teks = prompt.trim() || "Tolong lihat lampiran ini.";
-    if (!sessionId && !jadwal)
-      judulSesi = teks.replace(/\s+/g, " ").slice(0, 60);
+    const sesiBaru = !sessionId && !jadwal;
+    const judulCadangan = teks.replace(/\s+/g, " ").slice(0, 60);
+    if (sesiBaru) judulSesi = judulCadangan;
+    const idSesiJudul = { id: null };
+    let judulSaranAI = "";
+    let sesiSudahDicatat = false;
+    let updateJudulBerjalan = false;
+    let tugasJudul = null;
+
+    const terapkanJudulAI = async () => {
+      if (
+        !sesiBaru ||
+        !sesiSudahDicatat ||
+        updateJudulBerjalan ||
+        !idSesiJudul.id ||
+        !judulSaranAI
+      )
+        return;
+      updateJudulBerjalan = true;
+      try {
+        const judulBaru = judulSaranAI;
+        judulSaranAI = "";
+        const diperbarui = await perbaruiJudulSesi(
+          idSesiJudul.id,
+          judulCadangan,
+          judulBaru,
+        );
+        if (diperbarui && sessionId === idSesiJudul.id) {
+          judulSesi = judulBaru;
+          kirim({ type: "session_title", judul: judulBaru });
+        }
+      } catch (e) {
+        console.warn("Gagal menyimpan judul sesi AI:", e.message);
+      } finally {
+        updateJudulBerjalan = false;
+      }
+    };
 
     try {
+      if (sesiBaru && teks.length > 60) {
+        // Buat judul di latar belakang hanya untuk pesan panjang agar tidak
+        // menambah biaya untuk judul yang sudah cukup jelas dari pesan pendek.
+        tugasJudul = buatJudulSesiDenganAI({
+          prompt: teks,
+          lampiran,
+          model: model || MODEL_DEFAULT,
+          dir: projDir(),
+        })
+          .then(async (judul) => {
+            judulSaranAI = judul;
+            await terapkanJudulAI();
+          })
+          .catch((e) => console.warn("Gagal membuat judul sesi AI:", e.message));
+      }
       const { gambar, berkas } = await simpanLampiran(lampiran);
       riwayat.push({
         k: "saya",
@@ -918,7 +1034,10 @@ wss.on("connection", (ws, req) => {
                 }),
         },
       })) {
-        if (msg.session_id) sessionId = msg.session_id;
+        if (msg.session_id) {
+          sessionId = msg.session_id;
+          if (sesiBaru) idSesiJudul.id = msg.session_id;
+        }
 
         if (
           msg.type === "result" &&
@@ -1013,7 +1132,13 @@ wss.on("connection", (ws, req) => {
       }
       if (sessionId) {
         try {
-          if (!jadwal) await catatSesi(sessionId, judulSesi);
+          if (!jadwal) {
+            await catatSesi(sessionId, judulSesi);
+            if (sesiBaru) {
+              idSesiJudul.id = sessionId;
+              sesiSudahDicatat = true;
+            }
+          }
           const indeksJawaban = riwayat.findLastIndex(
             (item) => item.k === "ai",
           );
@@ -1030,6 +1155,9 @@ wss.on("connection", (ws, req) => {
           console.error("Gagal menyimpan sesi:", e.message);
         }
       }
+      // Jangan menahan status selesai menunggu judul; bila belum siap, callback
+      // akan memperbarui sesi setelah respons utama sudah tampil.
+      await terapkanJudulAI();
       kirim({ type: "done" });
       if (jadwal) {
         if (hasil.status === "selesai") {
