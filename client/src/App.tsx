@@ -2719,9 +2719,6 @@ export default function App() {
                   )}
                   <div ref={bawah} />
                 </div>
-                {sibuk && (
-                  <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-56 bg-gradient-to-t from-neutral-950/80 via-neutral-950/40 to-transparent" />
-                )}
               </main>
 
               {tampilanJadwal && !layarLebar && (

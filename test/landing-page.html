@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eaf0f5">
+  <meta name="description" content="VibeFlow membantu Anda mengubah banyak pekerjaan menjadi alur yang terasa ringan.">
+  <title>VibeFlow — Kerja mengalir, bukan menumpuk</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #eaf0f5;
+      --surface: #f7f9fb;
+      --surface-strong: #dce6ee;
+      --ink: #132c3b;
+      --muted: #607582;
+      --line: #c8d5df;
+      --blue: #2459d3;
+      --blue-deep: #173c9b;
+      --lime: #d9f45b;
+      --lavender: #cbc5ff;
+      --lavender-ink: #383570;
+      --success: #236b54;
+      --shadow: 0 18px 48px rgba(19, 44, 59, .10);
+      --page: 1160px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #101d27;
+      --surface: #172a36;
+      --surface-strong: #213946;
+      --ink: #eff6f8;
+      --muted: #a5bac5;
+      --line: #35505e;
+      --blue: #8caaff;
+      --blue-deep: #b4c4ff;
+      --lime: #d9f45b;
+      --lavender: #39365d;
+      --lavender-ink: #e0dcff;
+      --success: #91dfbc;
+      --shadow: 0 18px 48px rgba(0, 0, 0, .24);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+    body { margin: 0; color: var(--ink); background: var(--paper); line-height: 1.6; transition: background .25s ease, color .25s ease; }
+    button, a { font: inherit; }
+    button { color: inherit; }
+    a { color: inherit; text-decoration: none; }
+    button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
+    .wrap { width: min(var(--page), calc(100% - 48px)); margin-inline: auto; }
+    .skip-link { position: fixed; z-index: 30; top: 10px; left: 10px; padding: 10px 14px; color: white; background: var(--blue-deep); border-radius: 8px; transform: translateY(-160%); }
+    .skip-link:focus { transform: translateY(0); }
+
+    /* Navigation */
+    .topbar { position: sticky; z-index: 20; top: 0; background: color-mix(in srgb, var(--paper) 88%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); backdrop-filter: blur(16px); }
+    .nav { min-height: 76px; display: flex; align-items: center; gap: 30px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.11rem; font-weight: 780; letter-spacing: -.055em; }
+    .brand-mark { width: 31px; height: 31px; display: grid; place-items: center; color: #18334a; background: var(--lime); border-radius: 10px 10px 10px 3px; transform: rotate(-5deg); }
+    .brand-mark svg { width: 19px; height: 19px; transform: rotate(5deg); }
+    .nav-links { display: flex; align-items: center; gap: 28px; margin-left: auto; color: var(--muted); font-size: .9rem; font-weight: 550; }
+    .nav-links a:hover { color: var(--blue); }
+    .nav-actions { display: flex; align-items: center; gap: 13px; }
+    .theme-toggle, .menu-toggle { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); cursor: pointer; }
+    .theme-toggle svg { width: 17px; height: 17px; }
+    .menu-toggle { display: none; }
+    .button { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 19px; border: 1px solid transparent; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 700; font-size: .9rem; cursor: pointer; transition: transform .18s ease, background .18s ease, box-shadow .18s ease; }
+    .button:hover { background: var(--blue-deep); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(36, 89, 211, .18); }
+    .button svg { width: 17px; height: 17px; }
+    .button-secondary { color: var(--ink); background: transparent; border-color: var(--line); }
+    .button-secondary:hover { color: var(--ink); background: var(--surface); }
+    .button-lime { color: #18334a; background: var(--lime); }
+    .button-lime:hover { color: #18334a; background: #c9e542; }
+
+    /* Hero */
+    .hero { position: relative; overflow: hidden; padding: 88px 0 90px; }
+    .hero::before { position: absolute; z-index: -1; top: 23px; right: -185px; width: 570px; height: 570px; content: ""; border: 1px solid color-mix(in srgb, var(--blue) 13%, transparent); border-radius: 50%; box-shadow: 0 0 0 64px color-mix(in srgb, var(--blue) 3%, transparent), 0 0 0 128px color-mix(in srgb, var(--blue) 2%, transparent); }
+    .hero-grid { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 74px; }
+    .hero-copy { max-width: 510px; }
+    .hero-kicker { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 20px; color: var(--muted); font-size: .88rem; font-weight: 650; }
+    .kicker-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 5px color-mix(in srgb, var(--blue) 13%, transparent); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 640px; margin-bottom: 22px; font-size: clamp(3rem, 6.5vw, 5.15rem); line-height: .99; letter-spacing: -.078em; font-weight: 770; }
+    h1 span { color: var(--blue); }
+    .hero-lede { max-width: 435px; margin-bottom: 28px; color: var(--muted); font-size: 1.08rem; line-height: 1.72; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 11px; }
+    .proofline { display: flex; align-items: center; gap: 12px; margin-top: 25px; color: var(--muted); font-size: .8rem; }
+    .avatars { display: flex; padding-left: 4px; }
+    .avatar { width: 27px; height: 27px; display: grid; place-items: center; margin-left: -4px; color: #163548; background: var(--lavender); border: 2px solid var(--paper); border-radius: 50%; font-size: .61rem; font-weight: 800; }
+    .avatar:nth-child(2) { background: #c4e3cf; }
+    .avatar:nth-child(3) { background: #ffd4a5; }
+    .avatar:nth-child(4) { background: #b6d8ed; }
+
+    .flow-stage { position: relative; min-height: 452px; display: grid; place-items: center; }
+    .orbit { position: absolute; width: 405px; height: 405px; border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent); border-radius: 50%; transform: rotate(-21deg) scaleY(.67); }
+    .orbit::before, .orbit::after { position: absolute; content: ""; border: 1px solid color-mix(in srgb, var(--blue) 15%, transparent); border-radius: 50%; }
+    .orbit::before { inset: 35px -16px; transform: rotate(44deg); }
+    .orbit::after { inset: 72px -10px; transform: rotate(-37deg); }
+    .flow-card { position: relative; z-index: 2; width: min(100%, 430px); padding: 21px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); box-shadow: var(--shadow); transform: rotate(1.6deg); }
+    .flow-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 17px; }
+    .flow-title { display: flex; align-items: center; gap: 10px; font-size: .86rem; font-weight: 730; }
+    .flow-icon { width: 31px; height: 31px; display: grid; place-items: center; color: var(--blue-deep); background: color-mix(in srgb, var(--blue) 13%, var(--surface)); border-radius: 9px; }
+    .flow-icon svg { width: 16px; }
+    .live-pill { display: inline-flex; align-items: center; gap: 6px; color: var(--success); font-size: .7rem; font-weight: 750; }
+    .live-pill::before { width: 7px; height: 7px; content: ""; border-radius: 50%; background: #50bd8d; }
+    .flow-task { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 11px; padding: 13px 10px; border-top: 1px solid var(--line); }
+    .task-symbol { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: var(--surface-strong); color: var(--ink); }
+    .task-symbol svg { width: 16px; height: 16px; }
+    .flow-task:nth-of-type(3) .task-symbol { background: var(--lavender); color: var(--lavender-ink); }
+    .flow-task:nth-of-type(4) .task-symbol { background: var(--lime); color: #25414b; }
+    .task-name { display: block; font-size: .75rem; font-weight: 680; line-height: 1.3; }
+    .task-meta { display: block; margin-top: 3px; color: var(--muted); font-size: .66rem; }
+    .task-state { padding: 4px 8px; color: var(--success); background: color-mix(in srgb, var(--success) 11%, var(--surface)); border-radius: 99px; font-size: .63rem; font-weight: 720; }
+    .flow-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 12px 13px; border-radius: 10px; background: var(--surface-strong); }
+    .flow-footer span { color: var(--muted); font-size: .7rem; }
+    .progress-track { width: 104px; height: 5px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--blue) 17%, var(--surface)); }
+    .progress-track i { display: block; width: 68%; height: 100%; border-radius: inherit; background: var(--blue); }
+    .float-note { position: absolute; z-index: 3; right: 0; bottom: 45px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); box-shadow: var(--shadow); transform: rotate(-3deg); }
+    .float-note-mark { width: 31px; height: 31px; display: grid; place-items: center; background: var(--lime); color: #18334a; border-radius: 9px; }
+    .float-note-mark svg { width: 17px; }
+    .float-note strong { display: block; font-size: .72rem; }
+    .float-note small { display: block; color: var(--muted); font-size: .63rem; }
+    .spark { position: absolute; top: 33px; right: 18px; width: 36px; height: 36px; color: var(--blue); }
+
+    /* Shared section structure */
+    .section { padding: 92px 0; }
+    .section-head { max-width: 590px; margin-bottom: 38px; }
+    .section-head h2 { margin-bottom: 12px; font-size: clamp(2.2rem, 4vw, 3.3rem); line-height: 1.06; letter-spacing: -.065em; }
+    .section-head p { max-width: 510px; margin-bottom: 0; color: var(--muted); font-size: 1rem; }
+    .section-head.center { margin-inline: auto; text-align: center; }
+    .section-head.center p { margin-inline: auto; }
+
+    /* Features */
+    .features { border-top: 1px solid var(--line); }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .feature { min-height: 225px; padding: 25px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: border-color .2s ease, transform .2s ease; }
+    .feature:hover { border-color: color-mix(in srgb, var(--blue) 55%, var(--line)); transform: translateY(-3px); }
+    .feature-icon { width: 40px; height: 40px; display: grid; place-items: center; margin-bottom: 23px; border-radius: 11px; background: var(--surface-strong); color: var(--blue-deep); }
+    .feature:nth-child(2) .feature-icon { background: var(--lavender); color: var(--lavender-ink); }
+    .feature:nth-child(3) .feature-icon { background: var(--lime); color: #253c48; }
+    .feature-icon svg { width: 20px; height: 20px; }
+    .feature h3 { margin-bottom: 8px; font-size: 1.05rem; letter-spacing: -.025em; }
+    .feature p { max-width: 290px; margin-bottom: 0; color: var(--muted); font-size: .86rem; }
+
+    /* Interactive focus demo */
+    .demo-section { padding-top: 54px; }
+    .demo-panel { display: grid; grid-template-columns: .78fr 1.22fr; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+    .demo-copy { display: flex; flex-direction: column; justify-content: center; padding: 43px; }
+    .demo-copy h2 { margin-bottom: 13px; font-size: clamp(2rem, 3vw, 2.8rem); line-height: 1.08; letter-spacing: -.06em; }
+    .demo-copy p { margin-bottom: 23px; color: var(--muted); font-size: .93rem; }
+    .demo-tag { display: inline-flex; align-self: flex-start; align-items: center; gap: 7px; margin-bottom: 20px; padding: 6px 10px; border-radius: 99px; background: var(--lavender); color: var(--lavender-ink); font-size: .7rem; font-weight: 760; }
+    .demo-tag svg { width: 14px; height: 14px; }
+    .demo-button { align-self: flex-start; }
+    .timer-space { min-height: 355px; display: grid; place-items: center; padding: 30px; background: var(--surface-strong); }
+    .timer-window { width: min(100%, 410px); padding: 23px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 30px rgba(19, 44, 59, .08); }
+    .timer-window-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+    .window-dots { display: flex; gap: 5px; }
+    .window-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+    .window-label { color: var(--muted); font-size: .67rem; font-weight: 650; }
+    .timer-face { display: grid; justify-items: center; padding: 15px 0 20px; }
+    .timer-ring { width: 180px; height: 180px; display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--blue) var(--timer-angle, 100%), var(--surface-strong) 0); }
+    .timer-ring-inner { width: 156px; height: 156px; display: grid; place-content: center; justify-items: center; border-radius: 50%; background: var(--surface); }
+    .timer-time { font-size: 2.7rem; font-weight: 720; line-height: 1; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+    .timer-state { margin-top: 8px; color: var(--muted); font-size: .7rem; }
+    .timer-controls { display: flex; justify-content: center; gap: 9px; }
+    .timer-controls .button { min-height: 39px; padding-inline: 15px; font-size: .78rem; }
+    .timer-controls .button-secondary { background: var(--surface); }
+
+    /* Testimonials */
+    .voices { padding-top: 60px; }
+    .quote-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+    .quote-card { min-height: 220px; display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .quote-stars { margin-bottom: 14px; color: #8c7310; font-size: .87rem; letter-spacing: .13em; }
+    .quote-card blockquote { flex: 1; margin: 0 0 20px; font-size: .94rem; line-height: 1.65; letter-spacing: -.012em; }
+    .quote-person { display: flex; align-items: center; gap: 10px; }
+    .person-avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--lavender); color: var(--lavender-ink); font-size: .68rem; font-weight: 800; }
+    .quote-card:nth-child(2) .person-avatar { background: #c4e3cf; color: #244e3d; }
+    .quote-card:nth-child(3) .person-avatar { background: #ffd6ac; color: #774514; }
+    .quote-person strong { display: block; font-size: .77rem; }
+    .quote-person small { display: block; color: var(--muted); font-size: .68rem; }
+
+    /* Pricing */
+    .pricing { border-top: 1px solid var(--line); }
+    .billing-switch { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 31px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+    .billing-switch button { padding: 8px 13px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: .76rem; font-weight: 680; cursor: pointer; }
+    .billing-switch button[aria-pressed="true"] { color: var(--ink); background: var(--surface-strong); }
+    .save-chip { margin-left: 4px; padding: 3px 6px; border-radius: 5px; background: var(--lime); color: #213747; font-size: .61rem; font-weight: 800; }
+    .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; gap: 14px; }
+    .price-card { position: relative; display: flex; flex-direction: column; padding: 25px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .price-card.featured { border: 2px solid var(--blue); padding: 24px; }
+    .popular { position: absolute; top: -13px; right: 17px; padding: 4px 9px; border-radius: 99px; background: var(--blue); color: #fff; font-size: .64rem; font-weight: 750; }
+    .plan-name { margin-bottom: 8px; font-size: .98rem; font-weight: 740; }
+    .plan-note { min-height: 42px; margin-bottom: 20px; color: var(--muted); font-size: .79rem; }
+    .price { margin-bottom: 18px; font-size: 2.4rem; line-height: 1; letter-spacing: -.07em; font-weight: 750; }
+    .price small { color: var(--muted); font-size: .74rem; font-weight: 520; letter-spacing: 0; }
+    .price-card .button { width: 100%; min-height: 42px; font-size: .8rem; }
+    .plan-list { display: grid; gap: 11px; margin: 22px 0 0; padding: 19px 0 0; border-top: 1px solid var(--line); list-style: none; }
+    .plan-list li { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: .77rem; }
+    .check { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 2px; color: var(--success); }
+
+    /* FAQ and footer */
+    .faq { padding-top: 58px; }
+    .faq-layout { display: grid; grid-template-columns: .72fr 1.28fr; gap: 90px; }
+    .faq-layout .section-head { margin-bottom: 0; }
+    .faq-list { border-top: 1px solid var(--line); }
+    .faq-item { border-bottom: 1px solid var(--line); }
+    .faq-item summary { position: relative; padding: 19px 31px 19px 0; cursor: pointer; list-style: none; font-size: .9rem; font-weight: 680; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { position: absolute; top: 15px; right: 2px; content: "+"; color: var(--blue); font-size: 1.35rem; font-weight: 450; }
+    .faq-item[open] summary::after { content: "−"; }
+    .faq-item p { max-width: 580px; margin: -3px 20px 18px 0; color: var(--muted); font-size: .83rem; }
+    .footer { margin-top: 75px; padding: 28px 0; border-top: 1px solid var(--line); }
+    .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 22px; }
+    .footer-copy { color: var(--muted); font-size: .74rem; }
+    .footer-links { display: flex; gap: 21px; color: var(--muted); font-size: .75rem; }
+    .footer-links a:hover { color: var(--blue); }
+    .socials { display: flex; gap: 8px; }
+    .socials a { width: 31px; height: 31px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font-size: .66rem; font-weight: 750; }
+
+    /* Motion is deliberately limited to the page's first reveal and user actions. */
+    .reveal { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .55s ease; }
+    .reveal.is-visible { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+    @media (max-width: 900px) {
+      .hero-grid { gap: 30px; grid-template-columns: .95fr 1.05fr; }
+      .flow-stage { min-height: 390px; }
+      .orbit { width: 340px; height: 340px; }
+      .flow-card { width: min(100%, 385px); }
+      .float-note { right: -5px; bottom: 17px; }
+      .demo-copy { padding: 31px; }
+      .faq-layout { gap: 42px; }
+    }
+    @media (max-width: 680px) {
+      .wrap { width: min(100% - 34px, var(--page)); }
+      .nav { min-height: 66px; gap: 12px; }
+      .nav-links { position: absolute; top: 65px; right: 0; left: 0; display: none; align-items: stretch; gap: 0; margin: 0; padding: 10px 17px 17px; border-bottom: 1px solid var(--line); background: var(--paper); }
+      .nav-links.is-open { display: grid; }
+      .nav-links a { padding: 11px 3px; border-bottom: 1px solid var(--line); }
+      .nav-links a:last-child { border-bottom: 0; }
+      .nav-actions { gap: 8px; margin-left: auto; }
+      .nav-actions > .button { min-height: 39px; padding-inline: 12px; font-size: .76rem; }
+      .theme-toggle, .menu-toggle { width: 37px; height: 37px; }
+      .menu-toggle { display: grid; }
+      .hero { padding: 57px 0 48px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 13px; }
+      .hero-copy { max-width: 570px; }
+      h1 { max-width: 540px; font-size: clamp(3rem, 14vw, 4.4rem); }
+      .hero-lede { font-size: 1rem; }
+      .flow-stage { min-height: 340px; margin: 0 -8px; }
+      .orbit { width: 300px; height: 300px; }
+      .flow-card { width: min(100%, 390px); padding: 17px; }
+      .float-note { right: 0; bottom: 4px; }
+      .spark { top: 3px; right: 15px; }
+      .section { padding: 65px 0; }
+      .section-head { margin-bottom: 27px; }
+      .feature-grid, .quote-grid, .price-grid { grid-template-columns: 1fr; }
+      .feature { min-height: auto; padding: 21px; }
+      .feature-icon { margin-bottom: 16px; }
+      .demo-section { padding-top: 17px; }
+      .demo-panel { grid-template-columns: 1fr; }
+      .demo-copy { padding: 26px 23px; }
+      .timer-space { min-height: 315px; padding: 20px; }
+      .quote-card { min-height: 195px; }
+      .price-card { padding: 23px; }
+      .price-card.featured { padding: 22px; }
+      .faq { padding-top: 32px; }
+      .faq-layout { grid-template-columns: 1fr; gap: 24px; }
+      .footer { margin-top: 52px; }
+      .footer-inner { align-items: flex-start; flex-wrap: wrap; }
+      .footer-copy { width: calc(100% - 100px); order: 2; }
+      .footer-links { flex-wrap: wrap; gap: 14px; order: 3; width: 100%; }
+      .socials { margin-left: auto; }
+    }
+    @media (max-width: 380px) {
+      .nav-actions > .button { display: none; }
+      .hero-actions { align-items: stretch; }
+      .hero-actions .button { flex: 1; padding-inline: 12px; }
+      .flow-task { grid-template-columns: 30px 1fr auto; gap: 8px; padding-inline: 5px; }
+      .task-state { padding-inline: 6px; font-size: .58rem; }
+      .flow-card { padding: 13px; }
+      .float-note { transform: scale(.9) rotate(-3deg); transform-origin: right bottom; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Langsung ke konten</a>
+  <header class="topbar">
+    <nav class="nav wrap" aria-label="Navigasi utama">
+      <a class="brand" href="#beranda" aria-label="VibeFlow, beranda">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 13.5 10 18l9-12" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 6h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+        VibeFlow
+      </a>
+      <div class="nav-links" id="nav-links">
+        <a href="#fitur">Fitur</a>
+        <a href="#demo">Coba demo</a>
+        <a href="#harga">Harga</a>
+        <a href="#faq">Pertanyaan</a>
+      </div>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Aktifkan tema gelap" title="Ganti tema">
+          <svg id="theme-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.2 15.1A8.4 8.4 0 0 1 8.9 3.8a8.5 8.5 0 1 0 11.3 11.3Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <a class="button" href="#harga">Mulai gratis</a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="nav-links"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="beranda">
+      <div class="hero-grid wrap">
+        <div class="hero-copy reveal">
+          <p class="hero-kicker"><span class="kicker-dot" aria-hidden="true"></span> Ruang kerja yang ikut ritme Anda</p>
+          <h1>Kerja mengalir,<br><span>bukan menumpuk.</span></h1>
+          <p class="hero-lede">VibeFlow merapikan ide, tugas, dan fokus dalam satu alur. Anda tetap pegang kendali; hal-hal kecil tak lagi merebut perhatian.</p>
+          <div class="hero-actions">
+            <a class="button button-lime" href="#demo">Lihat cara kerjanya <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <a class="button button-secondary" href="#fitur">Jelajahi fitur</a>
+          </div>
+          <div class="proofline">
+            <div class="avatars" aria-hidden="true"><span class="avatar">NA</span><span class="avatar">RL</span><span class="avatar">DK</span><span class="avatar">+2k</span></div>
+            <span>Dipakai tim kecil yang suka kerja jernih.</span>
+          </div>
+        </div>
+        <div class="flow-stage reveal" aria-label="Ilustrasi alur kerja VibeFlow">
+          <div class="orbit" aria-hidden="true"></div>
+          <svg class="spark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M20 2.5c1.7 9.8 7.7 15.8 17.5 17.5C27.7 21.7 21.7 27.7 20 37.5 18.3 27.7 12.3 21.7 2.5 20 12.3 18.3 18.3 12.3 20 2.5Z" fill="currentColor"/></svg>
+          <div class="flow-card">
+            <div class="flow-card-head">
+              <div class="flow-title"><span class="flow-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 6h14M5 12h9M5 18h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="18" cy="12" r="2" fill="currentColor"/></svg></span> Alur hari ini</div>
+              <span class="live-pill">Sedang berjalan</span>
+            </div>
+            <div class="flow-task"><span class="task-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><span class="task-name">Kumpulkan catatan riset</span><span class="task-meta">Dari rapat desain · 4 poin</span></span><span class="task-state">Siap</span></div>
+            <div class="flow-task"><span class="task-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><span class="task-name">Tentukan arah halaman baru</span><span class="task-meta">Fokus 25 menit</span></span><span class="task-state">Fokus</span></div>
+            <div class="flow-task"><span class="task-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18m-9-9h18M5.6 5.6l12.8 12.8m0-12.8L5.6 18.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span><span class="task-name">Kirim ringkasan ke tim</span><span class="task-meta">Langkah berikutnya</span></span><span class="task-state">Nanti</span></div>
+            <div class="flow-footer"><span>Ritme hari ini</span><div class="progress-track" aria-label="Kemajuan 68 persen"><i></i></div><span>68%</span></div>
+          </div>
+          <div class="float-note"><span class="float-note-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4M15 9l-6 6m0-5 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span><strong>Ide jadi langkah nyata</strong><small>Tanpa pindah-pindah tab</small></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section features" id="fitur">
+      <div class="wrap">
+        <div class="section-head reveal"><h2>Lebih sedikit gesekan.<br>Lebih banyak yang selesai.</h2><p>Semua yang dibutuhkan untuk membuat pekerjaan bergerak, tanpa menambah lapisan kerumitan baru.</p></div>
+        <div class="feature-grid">
+          <article class="feature reveal"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="18" cy="12" r="2" stroke="currentColor" stroke-width="1.7"/></svg></span><h3>Ide langsung punya tempat</h3><p>Catat cepat, kelompokkan dengan konteks, lalu kembali ke pekerjaan tanpa kehilangan benang.</p></article>
+          <article class="feature reveal"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v9l6 3M21 12a9 9 0 1 1-2.64-6.36" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 3h4v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h3>Fokus mengikuti ritme</h3><p>Atur sesi kerja dan jeda sesuai kebutuhan. Bukan sebaliknya—timer yang mengatur hari Anda.</p></article>
+          <article class="feature reveal"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v11H8l-4 3V5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><h3>AI yang tahu batasnya</h3><p>Minta bantuan untuk merangkum dan mengurai pekerjaan. Keputusan akhir tetap ada di tangan Anda.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section demo-section" id="demo">
+      <div class="wrap">
+        <div class="demo-panel reveal">
+          <div class="demo-copy">
+            <span class="demo-tag"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18m-9-9h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> Coba langsung di sini</span>
+            <h2>Satu hal dulu.<br>Lalu hal berikutnya.</h2>
+            <p>Mulai sesi fokus singkat. Mini timer ini berjalan di browser Anda—tak perlu daftar atau menghubungkan apa pun.</p>
+            <button class="button demo-button" id="start-demo" type="button">Mulai sesi fokus</button>
+          </div>
+          <div class="timer-space">
+            <div class="timer-window" id="timer-window" aria-label="Demo timer fokus">
+              <div class="timer-window-top"><div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="window-label">RUANG FOKUS</span><span class="window-label" id="timer-mode">25 MENIT</span></div>
+              <div class="timer-face"><div class="timer-ring" id="timer-ring"><div class="timer-ring-inner"><span class="timer-time" id="timer-time" role="timer" aria-live="off">25:00</span><span class="timer-state" id="timer-state">Siap saat Anda siap</span></div></div></div>
+              <div class="timer-controls"><button class="button" id="timer-toggle" type="button">Mulai</button><button class="button button-secondary" id="timer-reset" type="button">Ulangi</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section voices">
+      <div class="wrap">
+        <div class="section-head center reveal"><h2>Kerja terasa lebih ringan<br>saat alurnya jelas.</h2><p>Yang berubah bukan jumlah jamnya. Yang berubah adalah cara Anda menjalaninya.</p></div>
+        <div class="quote-grid">
+          <article class="quote-card reveal"><div class="quote-stars" aria-label="5 dari 5 bintang">★★★★★</div><blockquote>“Dulu semua ide saya berakhir di catatan acak. Sekarang ada tempat untuk mengubahnya jadi langkah yang jelas.”</blockquote><div class="quote-person"><span class="person-avatar" aria-hidden="true">MS</span><span><strong>Maya S.</strong><small>Desainer produk independen</small></span></div></article>
+          <article class="quote-card reveal"><div class="quote-stars" aria-label="5 dari 5 bintang">★★★★★</div><blockquote>“Sesi fokusnya sederhana, dan justru itu yang saya butuhkan. Saya berhenti sibuk mengatur cara untuk mulai.”</blockquote><div class="quote-person"><span class="person-avatar" aria-hidden="true">AR</span><span><strong>Arif R.</strong><small>Penulis & pendiri studio</small></span></div></article>
+          <article class="quote-card reveal"><div class="quote-stars" aria-label="5 dari 5 bintang">★★★★★</div><blockquote>“VibeFlow membuat tim kami punya gambaran yang sama tanpa mengubah hari kerja menjadi rapat terus-menerus.”</blockquote><div class="quote-person"><span class="person-avatar" aria-hidden="true">LN</span><span><strong>Lina N.</strong><small>Pengelola tim kreatif</small></span></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section pricing" id="harga">
+      <div class="wrap">
+        <div class="section-head center reveal"><h2>Pilih ruang yang pas.</h2><p>Mulai ringan. Tambahkan kapasitas hanya saat pekerjaan Anda membutuhkannya.</p></div>
+        <div style="text-align:center"><div class="billing-switch" role="group" aria-label="Periode pembayaran"><button type="button" data-billing="monthly" aria-pressed="true">Bulanan</button><button type="button" data-billing="yearly" aria-pressed="false">Tahunan <span class="save-chip">Hemat 20%</span></button></div></div>
+        <div class="price-grid">
+          <article class="price-card reveal"><h3 class="plan-name">Rintis</h3><p class="plan-note">Untuk merapikan pekerjaan pribadi.</p><p class="price"><span data-month="Rp0" data-year="Rp0">Rp0</span> <small>/ selamanya</small></p><a class="button button-secondary" href="#demo">Mulai gratis</a><ul class="plan-list"><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Alur kerja pribadi</li><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Timer fokus</li><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>3 ringkasan AI per hari</li></ul></article>
+          <article class="price-card featured reveal"><span class="popular">Pilihan populer</span><h3 class="plan-name">Tumbuh</h3><p class="plan-note">Untuk pekerjaan yang makin beragam.</p><p class="price"><span data-month="Rp79.000" data-year="Rp63.000">Rp79.000</span> <small>/ pengguna / bulan</small></p><a class="button" href="#demo">Coba 14 hari</a><ul class="plan-list"><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Semua yang ada di Rintis</li><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Ringkasan AI tanpa batas</li><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Riwayat dan alur tersimpan</li></ul></article>
+          <article class="price-card reveal"><h3 class="plan-name">Bersama</h3><p class="plan-note">Untuk tim kecil yang perlu seirama.</p><p class="price"><span data-month="Rp149.000" data-year="Rp119.000">Rp149.000</span> <small>/ pengguna / bulan</small></p><a class="button button-secondary" href="mailto:halo@vibeflow.example?subject=VibeFlow%20Bersama">Hubungi kami</a><ul class="plan-list"><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Semua yang ada di Tumbuh</li><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Ruang proyek bersama</li><li><svg class="check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Kontrol anggota tim</li></ul></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section faq" id="faq">
+      <div class="wrap faq-layout">
+        <div class="section-head reveal"><h2>Masih ada yang ingin ditanya?</h2><p>Jawaban singkat untuk membantu Anda memutuskan apakah VibeFlow cocok.</p></div>
+        <div class="faq-list reveal">
+          <details class="faq-item"><summary>Apakah saya perlu kartu kredit untuk mencoba?</summary><p>Tidak. Paket Rintis bisa digunakan tanpa batas waktu dan tanpa memasukkan detail pembayaran.</p></details>
+          <details class="faq-item"><summary>Apakah VibeFlow menggantikan aplikasi tugas saya?</summary><p>VibeFlow dirancang sebagai ruang kerja ringan untuk mengumpulkan ide, menjaga fokus, dan mengubah pekerjaan menjadi langkah berikutnya. Anda tetap bisa menggunakan alat lain yang sudah cocok untuk tim.</p></details>
+          <details class="faq-item"><summary>Bagaimana AI menggunakan catatan saya?</summary><p>AI hanya membantu saat Anda memintanya, misalnya untuk merangkum atau memecah pekerjaan. Anda dapat meninjau hasilnya sebelum menggunakannya.</p></details>
+          <details class="faq-item"><summary>Bisakah saya membatalkan paket kapan saja?</summary><p>Bisa. Anda dapat membatalkan dari pengaturan akun; akses paket berbayar tetap tersedia sampai akhir periode pembayaran.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner wrap">
+      <a class="brand" href="#beranda"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 13.5 10 18l9-12" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 6h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>VibeFlow</a>
+      <span class="footer-copy">© <span id="year"></span> VibeFlow. Dibuat untuk kerja yang lebih jernih.</span>
+      <div class="footer-links"><a href="#fitur">Fitur</a><a href="#harga">Harga</a><a href="mailto:halo@vibeflow.example">Kontak</a></div>
+      <div class="socials" aria-label="Media sosial"><a href="#" aria-label="Instagram">ig</a><a href="#" aria-label="LinkedIn">in</a></div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const themeButton = document.getElementById('theme-toggle');
+      const themeIcon = document.getElementById('theme-icon');
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      const storedTheme = localStorage.getItem('vibeflow-theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+      function setTheme(theme) {
+        root.dataset.theme = theme;
+        const dark = theme === 'dark';
+        themeButton.setAttribute('aria-label', dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap');
+        themeIcon.innerHTML = dark
+          ? '<circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+          : '<path d="M20.2 15.1A8.4 8.4 0 0 1 8.9 3.8a8.5 8.5 0 1 0 11.3 11.3Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        themeMeta.setAttribute('content', dark ? '#101d27' : '#eaf0f5');
+      }
+      setTheme(storedTheme || (prefersDark ? 'dark' : 'light'));
+      themeButton.addEventListener('click', () => {
+        const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        localStorage.setItem('vibeflow-theme', next);
+      });
+
+      const menuButton = document.getElementById('menu-toggle');
+      const navLinks = document.getElementById('nav-links');
+      menuButton.addEventListener('click', () => {
+        const open = menuButton.getAttribute('aria-expanded') !== 'true';
+        menuButton.setAttribute('aria-expanded', String(open));
+        menuButton.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu');
+        navLinks.classList.toggle('is-open', open);
+      });
+      navLinks.addEventListener('click', event => {
+        if (event.target.closest('a')) {
+          navLinks.classList.remove('is-open');
+          menuButton.setAttribute('aria-expanded', 'false');
+          menuButton.setAttribute('aria-label', 'Buka menu');
+        }
+      });
+
+      const revealItems = document.querySelectorAll('.reveal');
+      if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const revealObserver = new IntersectionObserver(entries => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        revealItems.forEach(item => revealObserver.observe(item));
+      } else {
+        revealItems.forEach(item => item.classList.add('is-visible'));
+      }
+
+      document.querySelectorAll('[data-billing]').forEach(button => {
+        button.addEventListener('click', () => {
+          const yearly = button.dataset.billing === 'yearly';
+          document.querySelectorAll('[data-billing]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+          document.querySelectorAll('[data-month][data-year]').forEach(price => {
+            price.textContent = yearly ? price.dataset.year : price.dataset.month;
+          });
+        });
+      });
+
+      // Timer uses a target timestamp so it stays accurate if the tab is backgrounded.
+      const totalSeconds = 25 * 60;
+      const timeDisplay = document.getElementById('timer-time');
+      const timerState = document.getElementById('timer-state');
+      const timerToggle = document.getElementById('timer-toggle');
+      const timerReset = document.getElementById('timer-reset');
+      const timerRing = document.getElementById('timer-ring');
+      const startDemo = document.getElementById('start-demo');
+      let remaining = totalSeconds;
+      let endAt = 0;
+      let intervalId = null;
+      let running = false;
+
+      function renderTimer() {
+        const minutes = Math.floor(remaining / 60).toString().padStart(2, '0');
+        const seconds = (remaining % 60).toString().padStart(2, '0');
+        timeDisplay.textContent = `${minutes}:${seconds}`;
+        timerRing.style.setProperty('--timer-angle', `${(remaining / totalSeconds) * 100}%`);
+      }
+      function stopTimer(finished = false) {
+        clearInterval(intervalId);
+        intervalId = null;
+        running = false;
+        timerToggle.textContent = remaining === totalSeconds || finished ? 'Mulai lagi' : 'Lanjutkan';
+        timerState.textContent = finished ? 'Sesi selesai — bagus!' : (remaining === totalSeconds ? 'Siap saat Anda siap' : 'Sesi dijeda');
+      }
+      function tick() {
+        remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+        renderTimer();
+        if (remaining <= 0) stopTimer(true);
+      }
+      function startTimer() {
+        if (running) {
+          remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+          stopTimer();
+          renderTimer();
+          return;
+        }
+        if (remaining <= 0) remaining = totalSeconds;
+        endAt = Date.now() + remaining * 1000;
+        running = true;
+        timerToggle.textContent = 'Jeda';
+        timerState.textContent = 'Fokus pada satu hal';
+        intervalId = window.setInterval(tick, 250);
+      }
+      function resetTimer() {
+        clearInterval(intervalId);
+        intervalId = null;
+        running = false;
+        remaining = totalSeconds;
+        timerToggle.textContent = 'Mulai';
+        timerState.textContent = 'Siap saat Anda siap';
+        renderTimer();
+      }
+      timerToggle.addEventListener('click', startTimer);
+      timerReset.addEventListener('click', resetTimer);
+      startDemo.addEventListener('click', () => {
+        document.getElementById('timer-window').scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        if (!running) startTimer();
+        else document.getElementById('timer-time').focus?.();
+        timerToggle.focus();
+      });
+      renderTimer();
+      document.getElementById('year').textContent = new Date().getFullYear();
+    })();
+  </script>
+</body>
+</html>
